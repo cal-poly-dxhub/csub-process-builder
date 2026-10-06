@@ -378,9 +378,9 @@ interface Report {
   scenarios: { name: string; baseline: Walk; candidate: Walk }[];
 }
 
-async function sources(dataDir: string): Promise<{ doc: Doc; bytes: Buffer }[]> {
-  const store = new DocStore(path.join(dataDir, "evals", "docs"));
-  for (const d of await store.list(ID)) await store.remove(ID, d.name); // only these documents
+// Into the run's own folder, so runs side by side don't share one.
+async function sources(dir: string): Promise<{ doc: Doc; bytes: Buffer }[]> {
+  const store = new DocStore(path.join(dir, "docs"));
   for (const file of SOURCES) await store.save(ID, path.basename(file), await fs.readFile(path.join(ROOT, file)));
   return Promise.all((await store.list(ID)).map(async (doc) => ({ doc, bytes: await store.read(ID, doc.name) })));
 }
@@ -416,10 +416,11 @@ async function evaluate(args: { model?: string; thinking?: string; candidate?: s
   const options = optionsFrom(process.env, ROOT);
   if (args.model) options.model = args.model;
   if (args.thinking === "on" || args.thinking === "off") options.thinking = args.thinking;
-  const docs = await sources(options.data);
   const label = args.label ?? (args.candidate ? path.basename(args.candidate, ".json") : args.fake ? "fake" : `${options.model.replace(/^us\.anthropic\.claude-/, "")}-thinking-${options.thinking}`);
   const dir = path.join(options.data, "evals", `${new Date().toISOString().replace(/[:.]/g, "-")}-${label}`);
   await fs.mkdir(dir, { recursive: true });
+  const docs = await sources(dir);
+  if (docs.length !== SOURCES.length || docs.some((d) => !d.bytes.length)) throw new Error(`Expected ${SOURCES.length} documents, got ${docs.length}`);
   const log = (e: object) => fs.appendFile(path.join(dir, "events.ndjson"), `${JSON.stringify(e)}\n`);
 
   let made: Partial<Report> & { json: string };
