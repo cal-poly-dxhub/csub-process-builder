@@ -33,7 +33,8 @@ const sample = () => ({
       id: "signers", type: "card", title: "Signing order", text: "Who signs",
       rows: [{ who: "You", what: "Sign" }, { who: "Dean", what: "Signs" }], yours: 1, arrows: [{ to: "form" }],
     },
-    { id: "form", type: "blank_form", title: "Form 105", text: "The blank form.", file: "form-105.pdf" },
+    { id: "form", type: "file", title: "Form 105", text: "The blank form.", file: "form-105.pdf", arrows: [{ to: "policy" }] },
+    { id: "policy", type: "link", title: "Policy", text: "The policy.", url: "https://example.edu/policy" },
   ],
 });
 
@@ -56,7 +57,7 @@ describe("schema", () => {
   test("process missing start", () => expect(broken((p) => delete (p as Partial<Sample>).start)).toEqual(['Missing "start" @ start']));
   test("unknown block type", () =>
     expect(broken((p) => ((p.blocks[4] as { type: string }).type = "message"))).toEqual([
-      'Unknown block type "message". Use one of: question, fields, info, card, blank_form, fill_form, ai_step @ blocks.4.type',
+      'Unknown block type "message". Use one of: question, fields, info, card, file, link, fill_form, ai_step @ blocks.4.type',
     ]));
   test("block missing its title", () => expect(broken((p) => delete (p.blocks[0] as { title?: string }).title)).toEqual(['Missing "title" @ blocks.0.title']));
   test("extra field on a block", () =>
@@ -135,6 +136,16 @@ describe("rules the schema can't express", () => {
     expect(broken((p) => (fields(p)[1].name = "total"))).toContain('"total" is already an answer\'s name @ blocks.3.fields.2.name');
     expect(broken((p) => (fields(p)[1].name = "funding"))).toContain('"funding" is already an answer\'s name @ blocks.3.fields.1.name');
     expect(broken((p) => (fields(p)[1].name = "Head count"))).toContain("Names are lowercase letters, digits and underscores, like start_date @ blocks.3.fields.1.name");
+  });
+
+  test("a file has a file, a link has a full web address", () => {
+    expect(broken((p) => (blocks(p)[8].url = "example.edu/policy"))).toEqual(["A link needs a full web address, starting with https:// @ blocks.8.url"]);
+    expect(broken((p) => (blocks(p)[8].url = "https://intranet"))).toEqual(["A link needs a full web address, starting with https:// @ blocks.8.url"]);
+    expect(broken((p) => ((blocks(p)[7].url = "https://example.edu/form"), delete blocks(p)[7].file))).toEqual([
+      'Missing "file" @ blocks.7.file',
+      '"url" isn\'t part of a file block @ blocks.7.url',
+    ]);
+    expect(broken((p) => (blocks(p)[8].file = "policy.pdf"))).toEqual(['"file" isn\'t part of a link block @ blocks.8.file']);
   });
 
   test("blocks nothing leads to are a warning", () => {

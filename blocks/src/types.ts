@@ -57,10 +57,17 @@ export interface CardBlock extends Base {
   arrows?: Arrow[];
 }
 
-export interface BlankFormBlock extends Base {
-  type: "blank_form";
+export interface FileBlock extends Base {
+  type: "file";
   text: string;
   file: string;
+  arrows?: Arrow[];
+}
+
+export interface LinkBlock extends Base {
+  type: "link";
+  text: string;
+  url: string;
   arrows?: Arrow[];
 }
 
@@ -84,7 +91,8 @@ export type Block =
   | FieldsBlock
   | InfoBlock
   | CardBlock
-  | BlankFormBlock
+  | FileBlock
+  | LinkBlock
   | FillFormBlock
   | AiStepBlock;
 
@@ -97,7 +105,7 @@ export interface Process {
   blocks: Block[];
 }
 
-export const BLOCK_TYPES: BlockType[] = ["question", "fields", "info", "card", "blank_form", "fill_form", "ai_step"];
+export const BLOCK_TYPES: BlockType[] = ["question", "fields", "info", "card", "file", "link", "fill_form", "ai_step"];
 
 // The name drawn in each box, before the title: "Question: Funding".
 export const TYPE_NAME: Record<BlockType, string> = {
@@ -105,13 +113,14 @@ export const TYPE_NAME: Record<BlockType, string> = {
   fields: "Fields",
   info: "Info",
   card: "Card",
-  blank_form: "Blank form",
+  file: "File",
+  link: "Link",
   fill_form: "Fill form",
   ai_step: "AI step",
 };
 
 export const ASK: BlockType[] = ["question", "fields"];
-export const SHOW: BlockType[] = ["info", "card", "blank_form", "fill_form"];
+export const SHOW: BlockType[] = ["info", "card", "file", "link", "fill_form"];
 
 // A place in the JSON: ["blocks", 3, "arrows", 0, "to"].
 export type Path = (string | number)[];

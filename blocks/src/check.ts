@@ -13,7 +13,8 @@ export interface Problem {
   level: "error" | "warning";
 }
 
-const ajv = new Ajv2020({ allErrors: true, strict: true });
+// "uri" is declared for the builder's sake; the link rule below checks it in plain words.
+const ajv = new Ajv2020({ allErrors: true, strict: true, formats: { uri: true } });
 ajv.addSchema(schema);
 const ID = "process.schema.json";
 const validateProcess = ajv.getSchema(ID) as ValidateFunction;
@@ -22,6 +23,15 @@ const validateBlock = Object.fromEntries(
 ) as Record<BlockType, ValidateFunction>;
 
 const NAME = /^[a-z][a-z0-9_]*$/;
+
+function webAddress(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (u.protocol === "https:" || u.protocol === "http:") && u.hostname.includes(".");
+  } catch {
+    return false;
+  }
+}
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
@@ -202,6 +212,10 @@ export function check(value: unknown): Problem[] {
     // Only Show blocks can end a process.
     if ((type === "fields" || type === "ai_step") && Array.isArray(b.arrows) && arrows.length === 0) {
       error(`A ${TYPE_NAME[type].toLowerCase()} block needs an arrow; only Show blocks can end a process`, [...at, "arrows"]);
+    }
+
+    if (type === "link" && typeof b.url === "string" && !webAddress(b.url)) {
+      error("A link needs a full web address, starting with https://", [...at, "url"]);
     }
 
     if (type === "ai_step") {

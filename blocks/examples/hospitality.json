@@ -17,7 +17,8 @@
       "id": "not_allowed",
       "type": "info",
       "title": "Not allowed",
-      "text": "University funds can't pay for this: no personal celebrations, and no alcohol from state funds. Made-up rules for the demo."
+      "text": "University funds can't pay for this: no personal celebrations, and no alcohol from state funds. Made-up rules for the demo.",
+      "arrows": [{ "to": "policy" }]
     },
     {
       "id": "purchase",
@@ -149,6 +150,13 @@
       "type": "info",
       "title": "Done",
       "text": "Send the request before the event. Keep the itemized receipt for afterwards."
+    },
+    {
+      "id": "policy",
+      "type": "link",
+      "title": "Hospitality policy",
+      "text": "The CSU hospitality policy has the real rules.",
+      "url": "https://calstate.policystat.com/policy/17548775/"
     }
   ]
 }

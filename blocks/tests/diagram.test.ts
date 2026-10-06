@@ -15,8 +15,8 @@ describe("model", () => {
     expect(d.nodes[0]).toMatchObject({ id: "start", kind: "start", text: "Hire a student assistant" });
     expect(d.nodes.slice(1).map((n) => n.text)).toEqual([
       "Question: New or continuing",
-      "Blank form: Form 105",
-      "Blank form: Form 108",
+      "File: Form 105",
+      "File: Form 108",
       "Question: Funding",
       "Card: Signing order A",
       "Card: Signing order B",
@@ -52,7 +52,7 @@ describe("model", () => {
 
   test("blocks with no arrows are ends", () => {
     const ends = diagram(hospitality).nodes.filter((n) => n.end).map((n) => n.text);
-    expect(ends).toEqual(["Info: Not allowed", "Info: Done"]);
+    expect(ends).toEqual(["Info: Done", "Link: Hospitality policy"]);
   });
 
   test("mistakes are drawn where they are", () => {

@@ -17,7 +17,8 @@
           { "$ref": "#/$defs/fields" },
           { "$ref": "#/$defs/info" },
           { "$ref": "#/$defs/card" },
-          { "$ref": "#/$defs/blank_form" },
+          { "$ref": "#/$defs/file" },
+          { "$ref": "#/$defs/link" },
           { "$ref": "#/$defs/fill_form" },
           { "$ref": "#/$defs/ai_step" }
         ]
@@ -156,18 +157,32 @@
       "required": ["id", "type", "title", "text", "rows", "yours"],
       "additionalProperties": false
     },
-    "blank_form": {
+    "file": {
       "type": "object",
-      "description": "Show: a blank form or a guide to download.",
+      "description": "Show: a file we keep, to download: a blank form, a guide, a template.",
       "properties": {
         "id": { "$ref": "#/$defs/id" },
-        "type": { "const": "blank_form" },
+        "type": { "const": "file" },
         "title": { "$ref": "#/$defs/title" },
         "text": { "$ref": "#/$defs/text" },
         "file": { "type": "string", "description": "The file's name in the process's source files." },
         "arrows": { "$ref": "#/$defs/arrows" }
       },
       "required": ["id", "type", "title", "text", "file"],
+      "additionalProperties": false
+    },
+    "link": {
+      "type": "object",
+      "description": "Show: somewhere else to open: a web form, a system screen, a policy page.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "link" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "url": { "type": "string", "format": "uri", "description": "The full web address, starting with https://." },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text", "url"],
       "additionalProperties": false
     },
     "fill_form": {

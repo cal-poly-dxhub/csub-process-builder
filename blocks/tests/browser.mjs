@@ -81,10 +81,12 @@ try {
   // Hospitality.
   await page.selectOption("#example", "hospitality");
   await pause(700);
-  check("hospitality: 12 blocks plus the title oval", (await page.$$eval(".node", (n) => n.length)) === 13);
+  check("hospitality: 13 blocks plus the title oval", (await page.$$eval(".node", (n) => n.length)) === 14);
   check("hospitality: two AI steps", (await page.$$eval(".node.ai", (n) => n.length)) === 2);
   check("hospitality: one fill form", (await page.$$eval(".node.fill", (n) => n.length)) === 1);
   check("hospitality: two ends", (await page.$$eval(".node.end", (n) => n.length)) === 2);
+  const shows = await page.$$eval(".node.show", (n) => n.map((x) => x.textContent));
+  check("hospitality: a Link box", shows.includes("Link: Hospitality policy"), shows.join(" | "));
   await page.screenshot({ path: path.join(OUT, "3-hospitality.png") });
 
   // A typo in an arrow: a red Missing box, a red arrow, and the problem listed.
@@ -100,7 +102,7 @@ try {
   check("typo: a red arrow", (await page.$$eval(".edge.error", (n) => n.length)) === 1);
   const listed = await page.$$eval("#problems button", (n) => n.map((x) => x.textContent));
   check("typo: listed under the editor", listed.length === 1 && listed[0].includes('Goes to "draft_purpse"'), listed.join(" | "));
-  check("typo: status", (await page.textContent("#status")) === "12 blocks, 1 error", await page.textContent("#status"));
+  check("typo: status", (await page.textContent("#status")) === "13 blocks, 1 error", await page.textContent("#status"));
   check("typo: underlined in the editor", (await page.$$eval(".cm-lintRange-error", (n) => n.length)) >= 1);
   await page.screenshot({ path: path.join(OUT, "4-typo.png") });
 
@@ -117,7 +119,7 @@ try {
   await pause(800);
   check("broken JSON: diagram faded", await page.$eval("#diagram", (s) => s.classList.contains("stale")));
   check("broken JSON: status", (await page.textContent("#status")) === "Broken JSON: fix it to redraw", await page.textContent("#status"));
-  check("broken JSON: boxes still there", (await page.$$eval(".node", (n) => n.length)) === 14);
+  check("broken JSON: boxes still there", (await page.$$eval(".node", (n) => n.length)) === 15);
   await page.screenshot({ path: path.join(OUT, "5-broken.png") });
 
   // Reload: what was typed is kept. Reset puts the example back.
@@ -128,7 +130,7 @@ try {
   check("reload keeps the example", (await page.$eval("#example", (s) => s.value)) === "hospitality");
   await page.click("#reset");
   await pause(800);
-  check("reset puts the example back", (await page.textContent("#status")) === "12 blocks", await page.textContent("#status"));
+  check("reset puts the example back", (await page.textContent("#status")) === "13 blocks", await page.textContent("#status"));
 
   // Zoom with the wheel; the zoom survives a redraw.
   const before = await page.$eval("#viewport", (g) => g.getAttribute("transform"));

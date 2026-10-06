@@ -16,7 +16,7 @@
     },
     {
       "id": "form_105",
-      "type": "blank_form",
+      "type": "file",
       "title": "Form 105",
       "text": "The form for a new student. You can fill in your part here in a moment.",
       "file": "form-105.pdf",
@@ -24,7 +24,7 @@
     },
     {
       "id": "form_108",
-      "type": "blank_form",
+      "type": "file",
       "title": "Form 108",
       "text": "The form for a continuing student. You can fill in your part here in a moment.",
       "file": "form-108.pdf",

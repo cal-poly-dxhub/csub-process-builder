@@ -36,7 +36,8 @@ const KIND: Record<BlockType, Kind> = {
   fields: "fields",
   info: "show",
   card: "show",
-  blank_form: "show",
+  file: "show",
+  link: "show",
   fill_form: "fill",
   ai_step: "ai",
 };
