@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blocks to diagram</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <main id="app">
+    <section class="pane left">
+      <header class="bar">
+        <label>Example <select id="example"></select></label>
+        <button id="reset" type="button" title="Put the example back as it was">Reset</button>
+        <span id="status" class="status"></span>
+      </header>
+      <div id="editor"></div>
+      <div id="problems" class="problems"></div>
+    </section>
+    <section class="pane right">
+      <header class="bar">
+        <div class="legend">
+          <span class="chip question">Question</span>
+          <span class="chip fields">Fields</span>
+          <span class="chip show">Info, Card, Blank form</span>
+          <span class="chip fill">Fill form</span>
+          <span class="chip ai">AI step</span>
+          <span class="chip end">End</span>
+          <span class="chip missing">Mistake</span>
+        </div>
+        <button id="fit" type="button" title="Fit the diagram to the panel">Fit</button>
+      </header>
+      <svg id="diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+    </section>
+  </main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

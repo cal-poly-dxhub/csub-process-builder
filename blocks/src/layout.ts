@@ -73,12 +73,15 @@ const OPTIONS: Record<string, string> = {
   "elk.spacing.edgeNode": "20",
   "elk.spacing.edgeEdge": "14",
   "elk.spacing.edgeLabel": "4",
-  "elk.edgeLabels.placement": "CENTER",
+  "elk.layered.feedbackEdges": "true",
   "elk.layered.considerModelOrder.strategy": "NODES_AND_EDGES",
   "elk.layered.nodePlacement.strategy": "BRANDES_KOEPF",
   "elk.layered.nodePlacement.bk.fixedAlignment": "BALANCED",
   "elk.padding": "[top=20,left=20,bottom=20,right=20]",
 };
+
+// Labels sit on their line, like the drawio pages.
+const LABEL_OPTIONS = { "elk.edgeLabels.placement": "CENTER", "elk.edgeLabels.inline": "true" };
 
 const elk = new ELK();
 
@@ -109,7 +112,9 @@ export async function layout(d: Diagram, measure: Measure): Promise<Placed> {
         id: e.id,
         sources: [e.from],
         targets: [e.to],
-        labels: e.labelSize ? [{ id: `${e.id}:label`, text: e.label ?? e.formula ?? "", ...e.labelSize }] : [],
+        labels: e.labelSize
+          ? [{ id: `${e.id}:label`, text: e.label ?? e.formula ?? "", ...e.labelSize, layoutOptions: LABEL_OPTIONS }]
+          : [],
       }),
     ),
   };

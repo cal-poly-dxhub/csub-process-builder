@@ -2,6 +2,24 @@
 
 The building blocks every process is made of. `process.schema.json` defines the format.
 
+```bash
+npm install
+npm run dev        # the demo: JSON on the left, the diagram on the right, at http://localhost:5173
+npm test           # checker, model and layout
+npm run typecheck
+npm run browser    # the demo in headless Chromium, see tests/browser.mjs
+```
+
+| File | |
+|---|---|
+| `src/read.ts` | Reads the JSON, keeping where each block sits in the text |
+| `src/check.ts` | Lists every problem: the schema per block type, then the rules below |
+| `src/model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
+| `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
+| `src/render.ts` | Draws the result as SVG |
+| `src/main.ts` | The demo page |
+| `examples/` | Student hire and hospitality, made up |
+
 | Type | Kind | Drawn as |
 |---|---|---|
 | `question` | Ask | Blue hexagon |
