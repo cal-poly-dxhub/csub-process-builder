@@ -582,7 +582,10 @@
         <mxCell id="no" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#D5E8D4;strokeColor=#82B366;" value="Not allowed. Says which rule." vertex="1">
           <mxGeometry height="60" width="260" x="900" y="205" as="geometry" />
         </mxCell>
-        <mxCell id="q2" parent="1" style="shape=hexagon;perimeter=hexagonPerimeter2;size=0.08;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;" value="How is it funded?" vertex="1">
+        <mxCell id="policy" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#D5E8D4;strokeColor=#82B366;" value="Hospitality policy&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;A link to the CSU policy&lt;/span&gt;" vertex="1">
+          <mxGeometry height="60" width="240" x="1220" y="205" as="geometry" />
+        </mxCell>
+        <mxCell id="q2" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Fund and items&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Two choices: which fund, and whether there&#39;s alcohol&lt;/span&gt;" vertex="1">
           <mxGeometry height="70" width="320" x="440" y="320" as="geometry" />
         </mxCell>
         <mxCell id="up" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="Receipt or quote&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;They upload it&lt;/span&gt;" vertex="1">
@@ -621,7 +624,7 @@
         <mxCell id="h3" edge="1" parent="1" source="q1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;" target="q2" value="no">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
-        <mxCell id="h4" edge="1" parent="1" source="q2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" target="no" value="fund doesn&#39;t allow it">
+        <mxCell id="h4" edge="1" parent="1" source="q2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;entryX=0.5;entryY=1;" target="no" value="alcohol on state funds">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
         <mxCell id="h5" edge="1" parent="1" source="q2" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;" target="up" value="otherwise">
@@ -654,50 +657,53 @@
         <mxCell id="h14" edge="1" parent="1" source="card" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;" target="end" value="">
           <mxGeometry relative="1" as="geometry" />
         </mxCell>
+        <mxCell id="h15" edge="1" parent="1" source="no" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;" target="policy" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
         <mxCell id="hl0" parent="1" style="shape=hexagon;perimeter=hexagonPerimeter2;size=0.08;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#DAE8FC;strokeColor=#6C8EBF;strokeWidth=1.5;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="100" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="880" as="geometry" />
         </mxCell>
         <mxCell id="hlt0" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Ask, Question: the person picks a button" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="100" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="880" as="geometry" />
         </mxCell>
         <mxCell id="hl1" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#DAE8FC;strokeColor=#6C8EBF;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="150" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="930" as="geometry" />
         </mxCell>
         <mxCell id="hlt1" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Ask, Fields: the person types or uploads" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="150" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="930" as="geometry" />
         </mxCell>
         <mxCell id="hl2" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#D5E8D4;strokeColor=#82B366;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="200" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="980" as="geometry" />
         </mxCell>
         <mxCell id="hlt2" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Show: the person gets something" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="200" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="980" as="geometry" />
         </mxCell>
         <mxCell id="hl3" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#FFE6CC;strokeColor=#D79B00;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="250" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="1030" as="geometry" />
         </mxCell>
         <mxCell id="hlt3" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Show, Fill form: the app fills it in" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="250" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="1030" as="geometry" />
         </mxCell>
         <mxCell id="hl4" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;verticalAlign=middle;spacing=10;fillColor=#F8CECC;strokeColor=#B85450;dashed=1;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="300" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="1080" as="geometry" />
         </mxCell>
         <mxCell id="hlt4" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Do, AI step: cents a run" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="300" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="1080" as="geometry" />
         </mxCell>
         <mxCell id="hl5" parent="1" style="ellipse;whiteSpace=wrap;html=1;fontSize=13;fillColor=#F5F5F5;strokeColor=#666666;" value="" vertex="1">
-          <mxGeometry height="34" width="60" x="1220" y="350" as="geometry" />
+          <mxGeometry height="34" width="60" x="1220" y="1130" as="geometry" />
         </mxCell>
         <mxCell id="hlt5" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Start" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="350" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="1130" as="geometry" />
         </mxCell>
         <mxCell id="hl6" edge="1" parent="1" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;" value="">
           <mxGeometry relative="1" as="geometry">
-            <mxPoint x="1220" y="417" as="sourcePoint" />
-            <mxPoint x="1280" y="417" as="targetPoint" />
+            <mxPoint x="1220" y="1197" as="sourcePoint" />
+            <mxPoint x="1280" y="1197" as="targetPoint" />
           </mxGeometry>
         </mxCell>
         <mxCell id="hlt6" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Arrow: its label is the condition" vertex="1">
-          <mxGeometry height="34" width="220" x="1290" y="400" as="geometry" />
+          <mxGeometry height="34" width="220" x="1290" y="1180" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
