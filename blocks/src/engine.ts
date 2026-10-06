@@ -9,8 +9,8 @@
 // It does what it can with a broken process and stops, saying why, where it can't go on.
 
 import type { Environment } from "@marcbachmann/cel-js";
-import { environment, factValues, fill, holds } from "./formula";
-import type { Path } from "./types";
+import { environment, factValues, fill, holds } from "./formula.ts";
+import type { Path } from "./types.ts";
 
 // An uploaded file. The file itself stays in the page; the run keeps its name and a key to it.
 export interface FileRef {

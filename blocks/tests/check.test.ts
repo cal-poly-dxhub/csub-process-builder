@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import hospitality from "../examples/hospitality.json";
 import studentHire from "../examples/student-hire.json";
-import { check } from "../src/check";
+import { check } from "../src/check.ts";
 
 // A small process that uses every block type once, and passes.
 const sample = () => ({

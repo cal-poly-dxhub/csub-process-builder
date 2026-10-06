@@ -5,8 +5,8 @@
 
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020";
 import schema from "../process.schema.json";
-import { answersOf, environment, problemWith, TEMPLATE } from "./formula";
-import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types";
+import { answersOf, environment, problemWith, TEMPLATE } from "./formula.ts";
+import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types.ts";
 
 export interface Problem {
   message: string;

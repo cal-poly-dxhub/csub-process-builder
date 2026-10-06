@@ -4,7 +4,10 @@ The building blocks every process is made of. `process.schema.json` defines the 
 
 ```bash
 npm install
+aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-admin, us-west-2)
+npm run setup      # once: creates the catalog table if it isn't there
 npm run dev        # the demo at http://localhost:5173: JSON on the left; Diagram and Run tabs on the right
+BLOCKS_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
 npm test           # checker, model and layout
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
@@ -23,7 +26,11 @@ npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 | `src/details.ts` | Run details under the editor: facts, answers now, the notebook |
 | `src/files.ts` | The source files: checks them, fills PDFs in the browser |
 | `src/main.ts` | The demo page |
-| `examples/` | Student hire and hospitality, made up |
+| `src/api.ts` | The page's calls to the local server |
+| `server/api.ts` | The local server's API, inside `npm run dev`: the catalog and each process's documents |
+| `server/catalog.ts` | Every process, every version: the DynamoDB table, or a local file offline |
+| `server/docs.ts` | Each process's documents, kept together in `.data/docs/<process id>/` (not in git) |
+| `examples/` | Student hire and hospitality, made up; seeded into an empty catalog |
 | `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
 
 **How a run works.** The notebook is the record of a run: one line per answer, in order. The
@@ -59,3 +66,9 @@ written in it, so the checker enforces them:
   row matches real values, and every combination has a row
 - Every formula parses, uses only answers and facts that exist, with the right types, and comes
   out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact
+
+**The catalog.** One item per process version, keyed by process id and version number, in the
+DynamoDB table `admin-assistant-processes`. The item holds the process JSON (tree, title,
+description, example questions), its status (draft, live, paused), owner, a note on what saved it,
+and the names and fingerprints of the process's documents at that moment. Versions never change
+except for their status. Save makes a new version; going back is opening an old one and saving it.

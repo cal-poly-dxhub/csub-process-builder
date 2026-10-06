@@ -114,6 +114,8 @@ export type Fact = Constant | Table;
 export interface Process {
   id: string;
   title: string;
+  description?: string;
+  examples?: string[];
   start: string;
   facts?: Fact[];
   blocks: Block[];

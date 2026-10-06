@@ -9,9 +9,21 @@
 <body>
   <main id="app">
     <section class="pane left">
-      <header class="bar">
-        <label>Example <select id="example"></select></label>
-        <button id="reset" type="button" title="Put the example back as it was">Reset</button>
+      <header class="bar catalog">
+        <select id="process" title="The process"></select>
+        <select id="version" title="Its versions, newest first"></select>
+        <select id="vstatus" title="This version's status">
+          <option value="draft">draft</option>
+          <option value="live">live</option>
+          <option value="paused">paused</option>
+        </select>
+        <button id="new" type="button" title="Start a new process">New process</button>
+        <span id="catalog-where" class="status" title="Where the catalog is"></span>
+      </header>
+      <header class="bar editbar">
+        <button id="save" type="button" title="Save what's in the editor as a new version">Save</button>
+        <button id="discard" type="button" title="Put back the version you opened">Discard changes</button>
+        <span id="edited" class="edited"></span>
         <span id="status" class="status"></span>
       </header>
       <div id="editor"></div>

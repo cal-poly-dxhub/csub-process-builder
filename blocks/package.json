@@ -4,11 +4,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "setup": "tsx scripts/setup.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "browser": "node tests/browser.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^0.34.2",
+    "@anthropic-ai/sdk": "^0.131.0",
+    "@aws-sdk/client-dynamodb": "^3.1146.0",
+    "@aws-sdk/lib-dynamodb": "^3.1146.0",
     "@codemirror/lang-json": "^6.0.2",
     "@codemirror/lint": "^6.9.7",
     "@codemirror/state": "^6.7.6",
@@ -21,7 +26,9 @@
     "pdf-lib": "^1.17.1"
   },
   "devDependencies": {
+    "@types/node": "^26.6.4",
     "playwright-core": "^1.63.0",
+    "tsx": "^4.23.15",
     "typescript": "^7.0.2",
     "vite": "^8.3.3",
     "vitest": "^5.0.3"

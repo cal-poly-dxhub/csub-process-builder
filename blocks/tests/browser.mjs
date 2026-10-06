@@ -1,6 +1,7 @@
 // Drives the demo page in headless Chromium the way a person would: both examples, clicking a
-// box, a typo, broken JSON, reload, reset, zoom, then a whole run on the Run tab. Not part of
-// `npm test`.
+// box, a typo, broken JSON, reload, discard, zoom, a whole run on the Run tab, then the catalog:
+// saving versions, opening an old one, bringing it back, status, a new process. Not part of
+// `npm test`. It never touches AWS: the catalog is a throwaway local file and the AI is scripted.
 //
 //   npm run browser
 //
@@ -40,6 +41,9 @@ const check = (name, ok, detail = "") => {
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
+process.env.BLOCKS_OFFLINE = "1";
+process.env.BLOCKS_FAKE_MODEL = "1";
+process.env.BLOCKS_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-data-"));
 const server = await createServer({ root: ROOT, logLevel: "error", server: { port: 5199 } });
 await server.listen();
 const URL = server.resolvedUrls.local[0];
@@ -51,15 +55,19 @@ try {
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
 
+  page.on("dialog", (d) => d.accept(dialogAnswer));
+  let dialogAnswer = "";
   await page.goto(URL);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector(".node");
-  await pause(400);
+  await page.selectOption("#process", "student-hire");
+  await pause(700);
 
   // Student hire, as loaded.
-  const options = await page.$$eval("#example option", (o) => o.map((x) => x.textContent));
-  check("two examples in the picker", options.length === 2, options.join(" | "));
+  const options = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
+  check("both examples in the catalog", JSON.stringify(options) === JSON.stringify(["Food for a department event", "Hire a student assistant"]), options.join(" | "));
+  check("the catalog is the local file", (await page.textContent("#catalog-where")) === "Catalog: local file");
   const nodes = await page.$$eval(".node", (n) => n.length);
   check("student hire: 14 blocks plus the title oval", nodes === 15, String(nodes));
   check("student hire: status", (await page.textContent("#status")) === "14 blocks", await page.textContent("#status"));
@@ -81,7 +89,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "2-clicked.png") });
 
   // Hospitality.
-  await page.selectOption("#example", "hospitality");
+  await page.selectOption("#process", "hospitality");
   await pause(700);
   check("hospitality: 13 blocks plus the title oval", (await page.$$eval(".node", (n) => n.length)) === 14);
   check("hospitality: two AI steps", (await page.$$eval(".node.ai", (n) => n.length)) === 2);
@@ -129,8 +137,9 @@ try {
   await page.waitForSelector(".cm-content");
   await pause(800);
   check("reload keeps the edit", (await page.textContent("#status")) === "Broken JSON: fix it to redraw", await page.textContent("#status"));
-  check("reload keeps the example", (await page.$eval("#example", (s) => s.value)) === "hospitality");
-  await page.click("#reset");
+  check("reload keeps the process", (await page.$eval("#process", (s) => s.value)) === "hospitality");
+  check("reload says there are unsaved changes", (await page.textContent("#edited")) === "Unsaved changes to v1");
+  await page.click("#discard");
   await pause(800);
   check("reset puts the example back", (await page.textContent("#status")) === "13 blocks", await page.textContent("#status"));
 
@@ -243,6 +252,37 @@ try {
   // By now the purpose has been answered again, so the run is at the end.
   check("diagram: the run's path and where it is", taken >= 8 && currentBox.length === 1 && currentBox[0] === "Info: Done", `${taken} arrows, at ${currentBox.join("")}`);
   await page.screenshot({ path: path.join(OUT, "7-run-path.png") });
+
+  // The catalog: versions, going back, status, a new process.
+  const versionNames = () => page.$$eval("#version option", (o) => o.map((x) => x.textContent));
+  await page.click('.tab[data-tab="diagram"]');
+  await replace('"title": "Who approves",', '"title": "Who approves it",');
+  check("catalog: an edit shows as unsaved", (await page.textContent("#edited")) === "Unsaved changes to v1" && (await page.textContent("#save")) === "Save as v2");
+  await page.click("#save");
+  await pause(500);
+  check("catalog: Save makes v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · draft · Saved from the editor", "v1 · live · Hand-written example"]), (await versionNames()).join(" | "));
+  check("catalog: nothing unsaved after saving", (await page.textContent("#edited")) === "");
+  const showBoxes = () => page.$$eval(".node.show", (n) => n.map((x) => x.textContent));
+  check("catalog: the diagram shows v2", (await showBoxes()).includes("Card: Who approves it"));
+  await page.selectOption("#version", "1");
+  await pause(700);
+  check("catalog: opening v1 shows v1", (await showBoxes()).includes("Card: Who approves") && (await page.textContent("#save")) === "Save as v3");
+  await page.click("#save");
+  await pause(500);
+  check("catalog: saving v1 unchanged brings it back as v3", (await versionNames())[0] === "v3 · draft · Brought back v1" && (await showBoxes()).includes("Card: Who approves"), (await versionNames())[0]);
+  await page.selectOption("#vstatus", "live");
+  await pause(400);
+  check("catalog: status changes", (await versionNames())[0] === "v3 · live · Brought back v1", (await versionNames())[0]);
+  await replace(text.replace('"title": "Who approves",', '"title": "Approvals",'));
+  dialogAnswer = "";
+  await page.selectOption("#version", "2");
+  await pause(700);
+  check("catalog: switching versions asks before dropping unsaved changes", (await showBoxes()).includes("Card: Who approves it"));
+  dialogAnswer = "Travel claim";
+  await page.click("#new");
+  await pause(900);
+  const procs = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
+  check("catalog: a new process", procs.includes("Travel claim") && (await page.$eval("#process", (s) => s.value)) === "travel-claim" && (await page.textContent("#status")) === "1 blocks", `${procs.join(" | ")}, ${await page.textContent("#status")}`);
 
   check("no console or page errors", errors.length === 0, errors.join(" | "));
   await browser.close();

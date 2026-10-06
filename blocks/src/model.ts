@@ -1,8 +1,8 @@
 // Step 3: blocks to boxes and arrows. The one place that says what each block looks like.
 // Pure data: knows nothing about layout or drawing. Draws whatever it can of a broken process.
 
-import type { Problem } from "./check";
-import { BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types";
+import type { Problem } from "./check.ts";
+import { BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types.ts";
 
 export type Kind = "start" | "question" | "fields" | "show" | "fill" | "ai" | "unknown" | "missing";
 

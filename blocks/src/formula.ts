@@ -7,7 +7,7 @@
 // CEL keeps them apart, so `total / 7` would otherwise fail.
 
 import { Environment } from "@marcbachmann/cel-js";
-import type { Path } from "./types";
+import type { Path } from "./types.ts";
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);

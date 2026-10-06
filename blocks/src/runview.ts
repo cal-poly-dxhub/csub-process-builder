@@ -1,10 +1,10 @@
 // The Run tab: the process as the person goes through it, as a conversation. What's happened so
 // far stays on screen; the step it's waiting at is at the bottom.
 
-import { readFields, type At, type FieldSpec, type FileRef, type Run, type Step, type Values } from "./engine";
-import { FILES, fillPdf } from "./files";
-import type { Path } from "./types";
-import { el, shown } from "./ui";
+import { readFields, type At, type FieldSpec, type FileRef, type Run, type Step, type Values } from "./engine.ts";
+import { fillPdf } from "./files.ts";
+import type { Path } from "./types.ts";
+import { el, shown } from "./ui.ts";
 
 export interface Handlers {
   question(block: string, value: string): void;
@@ -14,10 +14,11 @@ export interface Handlers {
   restart(): void;
   select(path: Path): void; // show this place in the JSON
   upload(file: File): FileRef;
+  fileUrl(name: string): string | undefined; // where to download one of the process's documents
 }
 
 export function renderRun(root: HTMLElement, r: Run, on: Handlers): void {
-  root.replaceChildren(el("div", { class: "conversation" }, r.steps.map(step), current(r.at, on)));
+  root.replaceChildren(el("div", { class: "conversation" }, r.steps.map((s) => step(s, on)), current(r.at, on)));
   root.querySelector(".now")?.scrollIntoView({ block: "end" });
 }
 
@@ -25,7 +26,7 @@ function kind(text: string, cls = "") {
   return el("p", { class: `kind ${cls}` }, text);
 }
 
-function step(s: Step): HTMLElement {
+function step(s: Step, on: Handlers): HTMLElement {
   const tag = { "data-block": s.index };
   switch (s.kind) {
     case "question":
@@ -60,13 +61,14 @@ function step(s: Step): HTMLElement {
         { class: "card show", ...tag },
         kind("File"),
         el("p", {}, s.text),
-        FILES[s.file] ? el("a", { class: "button", href: FILES[s.file], download: s.file }, `Download ${s.file}`) : el("p", { class: "err" }, `There's no source file named "${s.file}"`),
+        on.fileUrl(s.file) ? el("a", { class: "button", href: on.fileUrl(s.file), download: s.file }, `Download ${s.file}`) : el("p", { class: "err" }, `The process has no document named "${s.file}"`),
       );
     case "link":
       return el("div", { class: "card show", ...tag }, kind("Link"), el("p", {}, s.text), el("a", { class: "button", href: s.url, target: "_blank", rel: "noopener" }, "Open"), el("p", { class: "url" }, s.url));
     case "fill": {
       const slot = el("span", { class: "muted" }, "Filling in the form...");
-      fillPdf(s.file, s.values).then(
+      const url = on.fileUrl(s.file);
+      (url ? fillPdf(url, s.values) : Promise.reject(new Error(`the process has no document named "${s.file}"`))).then(
         (url) => slot.replaceChildren(el("a", { class: "button", href: url, download: `filled-${s.file}` }, "Download the filled form")),
         (e: Error) => slot.replaceChildren(el("span", { class: "err" }, `Couldn't fill the form: ${e.message}`)),
       );

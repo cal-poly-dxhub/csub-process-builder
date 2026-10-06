@@ -7,6 +7,12 @@
   "properties": {
     "id": { "type": "string", "description": "Unique id of the process, lowercase with dashes, like student-hire." },
     "title": { "type": "string", "description": "The process name, drawn in the oval at the top of the diagram." },
+    "description": { "type": "string", "description": "One or two sentences: what the process covers, and what it doesn't. The router reads it to pick this process." },
+    "examples": {
+      "type": "array",
+      "description": "Things staff might type when they need this process, in their own words. The router's test set.",
+      "items": { "type": "string" }
+    },
     "start": { "type": "string", "description": "The id of the first block." },
     "facts": {
       "type": "array",

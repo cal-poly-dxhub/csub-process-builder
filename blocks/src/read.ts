@@ -2,7 +2,7 @@
 // diagram can select its JSON and a problem can be underlined where it is.
 
 import { findNodeAtLocation, getNodeValue, parseTree, printParseErrorCode, type Node, type ParseError } from "jsonc-parser";
-import type { Path } from "./types";
+import type { Path } from "./types.ts";
 
 export interface Range {
   from: number;

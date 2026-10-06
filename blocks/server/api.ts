@@ -1,0 +1,194 @@
+// The local server's API, as a Vite plugin: the catalog, each process's documents, and (later)
+// the AI. Runs inside `npm run dev`, which is where the AWS login lives; the page never sees it.
+
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { Plugin } from "vite";
+import { STATUSES, type Status, type Version } from "./catalog.ts";
+import { DocStore } from "./docs.ts";
+import { optionsFrom, start, type Service } from "./service.ts";
+
+class HttpError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+async function body(req: IncomingMessage, limit = 25 * 1024 * 1024): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new HttpError(413, "Too large");
+    chunks.push(chunk as Buffer);
+  }
+  return Buffer.concat(chunks);
+}
+
+async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+  try {
+    return JSON.parse((await body(req)).toString("utf8") || "{}");
+  } catch {
+    throw new HttpError(400, "The request wasn't JSON");
+  }
+}
+
+function send(res: ServerResponse, status: number, data: unknown) {
+  res.statusCode = status;
+  res.setHeader("Content-Type", "application/json");
+  res.end(JSON.stringify(data));
+}
+
+// "Travel claim" -> "travel-claim"
+export function slug(name: string): string {
+  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60);
+}
+
+export function skeleton(id: string, title: string): string {
+  return JSON.stringify(
+    {
+      id,
+      title,
+      description: "",
+      examples: [],
+      start: "start",
+      blocks: [{ id: "start", type: "info", title: "Not written yet", text: "This process hasn't been written yet." }],
+    },
+    null,
+    2,
+  );
+}
+
+// Plain words for the errors people will actually hit.
+function explain(e: unknown): [number, string] {
+  if (e instanceof HttpError) return [e.status, e.message];
+  const name = (e as { name?: string }).name ?? "";
+  const message = (e as Error).message ?? String(e);
+  if (/Token|SSO|expired|credential/i.test(name + message)) {
+    return [503, `AWS sign-in needed. Run: aws sso login --profile ${process.env.AWS_PROFILE ?? "csub-admin"}  (${message})`];
+  }
+  if (name === "ResourceNotFoundException") return [503, `The catalog table isn't there yet. Run: npm run setup  (${message})`];
+  return [500, message];
+}
+
+export async function route(service: Service, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+  const url = new URL(req.url ?? "/", "http://local");
+  const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  if (parts[0] !== "api") return false;
+  const { catalog, docs } = service;
+  const method = req.method ?? "GET";
+  const [, area, id, sub, a, b] = parts;
+
+  if (area === "status" && method === "GET") {
+    return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model }), true;
+  }
+  if (area !== "processes") throw new HttpError(404, "Not found");
+
+  // /api/processes
+  if (!id) {
+    if (method === "GET") return send(res, 200, await catalog.list()), true;
+    if (method === "POST") {
+      const name = String((await jsonBody(req)).name ?? "").trim();
+      const newId = slug(name);
+      if (!newId) throw new HttpError(400, "Give the process a name");
+      if ((await catalog.versions(newId)).length) throw new HttpError(409, `There's already a process with the id "${newId}"`);
+      const v = await catalog.save({ id: newId, json: skeleton(newId, name), status: "draft", owner: "You", note: "New process", sources: [] });
+      return send(res, 201, v), true;
+    }
+  }
+
+  const versions = async () => {
+    const all = await catalog.versions(id);
+    if (!all.length) throw new HttpError(404, `No process "${id}"`);
+    return all;
+  };
+
+  // /api/processes/:id
+  if (!sub && method === "GET") return send(res, 200, await versions()), true;
+
+  // /api/processes/:id/v[/:version[/status]]
+  if (sub === "v") {
+    if (!a && method === "POST") {
+      const all = await versions();
+      const input = await jsonBody(req);
+      const json = String(input.json ?? "");
+      let parsedId: unknown;
+      try {
+        parsedId = (JSON.parse(json) as { id?: unknown }).id;
+      } catch {
+        parsedId = undefined;
+      }
+      if (parsedId !== undefined && parsedId !== id) throw new HttpError(400, `The JSON's id is "${String(parsedId)}", but this process is "${id}"`);
+      const sources = (await docs.list(id)).map(({ name, size, sha256 }) => ({ name, size, sha256 }));
+      const status = STATUSES.includes(input.status as Status) ? (input.status as Status) : "draft";
+      const v = await catalog.save({ id, json, status, owner: all[0].owner, note: String(input.note ?? "Saved from the editor"), sources });
+      return send(res, 201, v), true;
+    }
+    const version = Number(a);
+    if (!Number.isInteger(version)) throw new HttpError(404, "Not found");
+    if (!b && method === "GET") {
+      const v: Version | undefined = await catalog.get(id, version);
+      if (!v) throw new HttpError(404, `No version ${version} of "${id}"`);
+      return send(res, 200, v), true;
+    }
+    if (b === "status" && method === "POST") {
+      const status = (await jsonBody(req)).status as Status;
+      if (!STATUSES.includes(status)) throw new HttpError(400, `Status is one of: ${STATUSES.join(", ")}`);
+      await catalog.setStatus(id, version, status);
+      return send(res, 200, { ok: true }), true;
+    }
+  }
+
+  // /api/processes/:id/docs[/:name]
+  if (sub === "docs") {
+    await versions();
+    if (!a && method === "GET") return send(res, 200, await docs.list(id)), true;
+    if (!a && method === "POST") {
+      const name = url.searchParams.get("name") ?? "";
+      return send(res, 201, await docs.save(id, name, await body(req))), true;
+    }
+    if (a && method === "GET") {
+      const bytes = await docs.read(id, a).catch(() => {
+        throw new HttpError(404, `No document "${a}"`);
+      });
+      res.setHeader("Content-Type", DocStore.typeOf(a) ?? "application/octet-stream");
+      res.end(bytes);
+      return true;
+    }
+    if (a && method === "DELETE") {
+      await docs.remove(id, a);
+      return send(res, 200, { ok: true }), true;
+    }
+  }
+
+  throw new HttpError(404, "Not found");
+}
+
+export function api(): Plugin {
+  let ready: Promise<Service> | undefined;
+  return {
+    name: "blocks-api",
+    configureServer(server) {
+      const options = optionsFrom(process.env, server.config.root);
+      ready = start(options);
+      ready.then(
+        (s) => server.config.logger.info(`  blocks: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
+        (e) => server.config.logger.error(`  blocks: couldn't start the catalog: ${explain(e)[1]}`),
+      );
+      server.middlewares.use((req, res, next) => {
+        if (!req.url?.startsWith("/api/")) return next();
+        (async () => {
+          try {
+            const handled = await route(await ready!, req, res);
+            if (!handled) next();
+          } catch (e) {
+            const [status, message] = explain(e);
+            send(res, status, { error: message });
+          }
+        })();
+      });
+    },
+  };
+}

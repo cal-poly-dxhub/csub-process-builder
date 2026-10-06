@@ -1,6 +1,8 @@
 {
   "id": "hospitality",
   "title": "Food for a department event",
+  "description": "Buying food or drinks for a department meeting or event: whether the fund allows it, the per-person cap, and the request form. Not for travel meals.",
+  "examples": ["Can I order lunch for our department meeting?", "We're having a reception with wine", "Is there a limit on catering for a seminar?"],
   "start": "occasion",
   "facts": [
     {

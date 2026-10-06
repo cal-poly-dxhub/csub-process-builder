@@ -1,6 +1,8 @@
 {
   "id": "student-hire",
   "title": "Hire a student assistant",
+  "description": "Hiring a new or continuing student assistant: which form, who signs it, and filling in the department's part. Not for work-study awards or graduate assistants.",
+  "examples": ["I need to hire a student on a grant", "Which form for a returning student?", "How do I hire a lab assistant for next term?"],
   "start": "kind",
   "facts": [{ "name": "max_hours", "value": 20 }],
   "blocks": [

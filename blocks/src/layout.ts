@@ -1,7 +1,7 @@
 // Steps 4 and 5: size every box and label to fit its text, then let ELK place them.
 
 import ELK, { type ElkExtendedEdge, type ElkNode } from "elkjs/lib/elk.bundled.js";
-import type { DEdge, Diagram, DNode } from "./model";
+import type { DEdge, Diagram, DNode } from "./model.ts";
 
 // How wide a piece of text is in a font. The page measures with a canvas; tests use a rough guess.
 export type Measure = (text: string, font: string) => number;

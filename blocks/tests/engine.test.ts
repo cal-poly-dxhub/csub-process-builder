@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 import hospitality from "../examples/hospitality.json";
 import studentHire from "../examples/student-hire.json";
-import { answer, back, readFields, run, type FileRef, type Line } from "../src/engine";
+import { answer, back, readFields, run, type FileRef, type Line } from "../src/engine.ts";
 
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 const kinds = (r: ReturnType<typeof run>) => r.steps.map((s) => `${s.kind}:${s.block}`);

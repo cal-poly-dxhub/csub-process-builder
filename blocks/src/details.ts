@@ -1,8 +1,8 @@
 // Run details, under the editor while running: the facts the process carries, the answers the
 // program reads right now, and the notebook those answers are built from.
 
-import type { Line, Run } from "./engine";
-import { el, written } from "./ui";
+import type { Line, Run } from "./engine.ts";
+import { el, written } from "./ui.ts";
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);

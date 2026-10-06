@@ -234,3 +234,11 @@ form.fields { display: flex; flex-direction: column; gap: 10px; margin-top: 10px
 
 /* Last, so it wins over each kind's own border. */
 .node.current > :first-child { stroke: var(--blue); stroke-width: 4; }
+
+/* The catalog bar and the edit bar, left. */
+.bar.catalog select { max-width: 230px; }
+.bar.catalog #version { max-width: 260px; }
+.bar.editbar { min-height: 38px; padding-top: 5px; padding-bottom: 5px; }
+.edited { color: #9a6700; font-weight: 600; }
+#catalog-where { font-size: 12px; white-space: nowrap; }
+.bar button { white-space: nowrap; }

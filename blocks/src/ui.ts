@@ -1,6 +1,6 @@
 // A small helper for building the page's HTML, and showing values.
 
-import type { Value } from "./engine";
+import type { Value } from "./engine.ts";
 
 type Child = Node | string | number | null | undefined | false | Child[];
 

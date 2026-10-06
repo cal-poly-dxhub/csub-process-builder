@@ -1,10 +1,10 @@
 import { describe, expect, test } from "vitest";
 import hospitality from "../examples/hospitality.json";
 import studentHire from "../examples/student-hire.json";
-import { check } from "../src/check";
-import { layout, roughMeasure } from "../src/layout";
-import { toDiagram } from "../src/model";
-import { read } from "../src/read";
+import { check } from "../src/check.ts";
+import { layout, roughMeasure } from "../src/layout.ts";
+import { toDiagram } from "../src/model.ts";
+import { read } from "../src/read.ts";
 
 const diagram = (p: unknown) => toDiagram(p, check(p));
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
