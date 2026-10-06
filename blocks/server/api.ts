@@ -73,6 +73,7 @@ function explain(e: unknown): [number, string] {
     return [503, `AWS sign-in needed. Run: aws sso login --profile ${process.env.AWS_PROFILE ?? "csub-admin"}  (${message})`];
   }
   if (name === "ResourceNotFoundException") return [503, `The catalog table isn't there yet. Run: npm run setup  (${message})`];
+  if (/overloaded/i.test(message)) return [503, "Bedrock is busy (overloaded) and was still busy after a few tries. Try again in a few minutes."];
   return [500, message];
 }
 

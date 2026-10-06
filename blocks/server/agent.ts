@@ -32,6 +32,26 @@ export type Event =
   | { type: "done"; json: string; changed: boolean; summary: string; usage: Usage; cost: number; stoppedEarly?: string };
 
 export const MAX_EDITS = 10;
+// When Bedrock is busy (overloaded, throttled, a server error), wait and ask again.
+export const RETRY_WAITS = [10, 30, 60];
+
+export function busy(e: unknown): string | undefined {
+  const status = (e as { status?: number }).status;
+  const message = String((e as Error).message ?? e);
+  if (/overloaded/i.test(message) || status === 529) return "overloaded";
+  if (/throttl|too many requests/i.test(message) || status === 429) return "throttled";
+  if (status !== undefined && status >= 500) return `error ${status}`;
+  return undefined;
+}
+
+const sleep = (seconds: number, signal?: AbortSignal) =>
+  new Promise<void>((done) => {
+    const t = setTimeout(done, seconds * 1000);
+    signal?.addEventListener("abort", () => {
+      clearTimeout(t);
+      done();
+    });
+  });
 const MAX_CALLS = MAX_EDITS + 4; // a few replies without edits, then it stops regardless
 
 // List prices for Claude Opus 5.5, per million tokens. Bedrock's may differ; shown as an estimate.
@@ -130,7 +150,7 @@ export function firstMessage(input: Input): Anthropic.MessageParam {
   return { role: "user", content };
 }
 
-export async function* edit(model: Model, input: Input, signal?: AbortSignal): AsyncGenerator<Event> {
+export async function* edit(model: Model, input: Input, signal?: AbortSignal, waits: number[] = RETRY_WAITS): AsyncGenerator<Event> {
   const docs = input.docs.map((d) => d.doc);
   const messages: Anthropic.MessageParam[] = [firstMessage(input)];
   const usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
@@ -150,7 +170,17 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal): A
       stoppedEarly = "the page closed the request";
       break;
     }
-    const reply = await model.complete({ system: SYSTEM, messages, tools: TOOLS, signal });
+    let reply: Anthropic.Message | undefined;
+    for (let attempt = 0; !reply; attempt++) {
+      try {
+        reply = await model.complete({ system: SYSTEM, messages, tools: TOOLS, signal });
+      } catch (e) {
+        const why = busy(e);
+        if (!why || attempt >= waits.length || signal?.aborted) throw e;
+        yield { type: "note", text: `Bedrock is busy (${why}). Trying again in ${waits[attempt]} seconds...` };
+        await sleep(waits[attempt], signal);
+      }
+    }
     messages.push({ role: "assistant", content: reply.content }); // as returned, unchanged
     usage.input += reply.usage.input_tokens;
     usage.cacheWrite += reply.usage.cache_creation_input_tokens ?? 0;

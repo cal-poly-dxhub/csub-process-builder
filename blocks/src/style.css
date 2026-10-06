@@ -245,16 +245,16 @@ form.fields { display: flex; flex-direction: column; gap: 10px; margin-top: 10px
 
 /* Left tabs: the JSON editor, or the AI. */
 .left-json .for-ai, .left-ai .for-json { display: none !important; }
-.ai { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 24px; }
+.ai-panel { flex: 1; min-height: 0; overflow: auto; padding: 4px 16px 24px; }
 .ai-part { border-bottom: 1px solid var(--line); padding: 10px 0 14px; }
 .ai-part:last-child { border-bottom: 0; }
-.ai h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.ai textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
-.ai .row { align-items: center; margin-top: 8px; }
-.ai button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
-.ai button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
-.ai button.small { padding: 1px 8px; font-size: 12px; margin-left: 8px; }
-.ai button:disabled { opacity: 0.45; cursor: default; }
+.ai-panel h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.ai-panel textarea { width: 100%; font: inherit; padding: 8px; border: 1px solid var(--line); border-radius: 6px; resize: vertical; }
+.ai-panel .row { align-items: center; margin-top: 8px; }
+.ai-panel button { font: inherit; padding: 5px 12px; border: 1px solid var(--line); border-radius: 6px; background: #fff; cursor: pointer; }
+.ai-panel button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.ai-panel button.small { padding: 1px 8px; font-size: 12px; margin-left: 8px; }
+.ai-panel button:disabled { opacity: 0.45; cursor: default; }
 .docs { margin: 0 0 10px; padding-left: 18px; }
 .docs li { padding: 2px 0; }
 .upload { display: block; font-size: 12px; color: var(--muted); }

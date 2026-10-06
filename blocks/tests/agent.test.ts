@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
-import { costOf, edit, firstMessage, MAX_EDITS, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
+import { busy, costOf, edit, firstMessage, MAX_EDITS, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
 import { fakeModel } from "../server/model.ts";
 import { SYSTEM } from "../server/prompt.ts";
 import type { Doc } from "../src/sources.ts";
@@ -106,6 +106,28 @@ describe("the loop", () => {
     const { model } = scripted([{ content: [], stop: "refusal", details: { category: "cyber" } }]);
     const done = (await all(model)).at(-1) as Extract<Event, { type: "done" }>;
     expect(done).toMatchObject({ changed: false, stoppedEarly: "the model declined (cyber)" });
+  });
+
+  test("when Bedrock is busy it waits and asks again, a few times, then gives up", async () => {
+    expect(busy(new Error('{"type":"error","error":{"type":"overloaded_error","message":"Overloaded"}}'))).toBe("overloaded");
+    expect(busy(Object.assign(new Error("Too many requests"), { status: 429 }))).toBe("throttled");
+    expect(busy(new Error("Invalid model"))).toBeUndefined();
+    let calls = 0;
+    const flaky: Model = {
+      async complete(r) {
+        if (++calls < 3) throw new Error("Overloaded");
+        return scripted([{ content: [say("Summary: fine.\nOpen questions:\n- None")], stop: "end_turn" }]).model.complete(r);
+      },
+    };
+    const events: Event[] = [];
+    for await (const e of edit(flaky, input(), undefined, [0, 0, 0])) events.push(e);
+    expect(events.filter((e) => e.type === "note").map((e) => (e as { text: string }).text)).toEqual([
+      "Bedrock is busy (overloaded). Trying again in 0 seconds...",
+      "Bedrock is busy (overloaded). Trying again in 0 seconds...",
+    ]);
+    expect(events.at(-1)).toMatchObject({ type: "done", summary: "Summary: fine.\nOpen questions:\n- None" });
+    const down: Model = { complete: async () => { throw new Error("Overloaded"); } };
+    await expect((async () => { for await (const _ of edit(down, input(), undefined, [0, 0])); })()).rejects.toThrow("Overloaded");
   });
 
   test("cost adds up every reply", async () => {
