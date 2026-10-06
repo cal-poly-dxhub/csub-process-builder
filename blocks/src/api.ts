@@ -2,19 +2,16 @@
 
 import type { Doc } from "./sources.ts";
 
-export type Status = "draft" | "live" | "paused";
 export interface Summary {
   id: string;
   title: string;
   latest: number;
-  status: Status;
   savedAt: string;
 }
 export interface VersionInfo {
   id: string;
   version: number;
   title: string;
-  status: Status;
   owner: string;
   note: string;
   sources: { name: string; size: number; sha256: string }[];
@@ -44,7 +41,6 @@ export const api = {
   versions: (id: string) => call<VersionInfo[]>("GET", p(id)),
   get: (id: string, version: number) => call<Version>("GET", `${p(id)}/v/${version}`),
   save: (id: string, json: string, note: string) => call<Version>("POST", `${p(id)}/v`, { json, note }),
-  setStatus: (id: string, version: number, status: Status) => call<{ ok: true }>("POST", `${p(id)}/v/${version}/status`, { status }),
   docs: (id: string) => call<Doc[]>("GET", `${p(id)}/docs`),
   upload: (id: string, file: File) => call<Doc>("POST", `${p(id)}/docs?name=${encodeURIComponent(file.name)}`, undefined, file),
   removeDoc: (id: string, name: string) => call<{ ok: true }>("DELETE", `${p(id)}/docs/${encodeURIComponent(name)}`),

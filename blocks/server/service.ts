@@ -75,6 +75,6 @@ async function seed({ options, catalog, docs }: Service) {
     for (const name of ex.docs) await docs.save(ex.id, name, await fs.readFile(path.join(options.root, "examples/files", name)));
     const sources = (await docs.list(ex.id)).map(({ name, size, sha256 }) => ({ name, size, sha256 }));
     const json = await fs.readFile(path.join(options.root, ex.file), "utf8");
-    await catalog.save({ id: ex.id, json, status: "live", owner: "College office (made up)", note: "Hand-written example", sources });
+    await catalog.save({ id: ex.id, json, owner: "College office (made up)", note: "Hand-written example", sources });
   }
 }

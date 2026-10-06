@@ -1,7 +1,7 @@
 // The catalog: every process, every version. One item per version, keyed by process id and
-// version number; versions are never changed except for their status. The process JSON is the
-// tree, title, description and example questions (docs/platform.drawio, page 3); owner, status
-// and the documents' fingerprints sit beside it, out of the AI's reach.
+// version number; versions are never changed. The process JSON is the tree, title, description
+// and example questions (docs/platform.drawio, page 3); the owner and the documents' fingerprints
+// sit beside it, out of the AI's reach.
 //
 // DynamoDB in the csub-admin account, or a local file when there's no AWS (tests, offline).
 
@@ -14,10 +14,7 @@ import {
   ResourceNotFoundException,
   waitUntilTableExists,
 } from "@aws-sdk/client-dynamodb";
-import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-
-export type Status = "draft" | "live" | "paused";
-export const STATUSES: Status[] = ["draft", "live", "paused"];
+import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, ScanCommand } from "@aws-sdk/lib-dynamodb";
 
 export interface Source {
   name: string;
@@ -30,7 +27,6 @@ export interface Version {
   version: number;
   json: string; // the process JSON, as typed
   title: string;
-  status: Status;
   owner: string;
   note: string; // who or what saved it: "Saved from the editor", "AI: Draft this process..."
   sources: Source[]; // the process's documents when this version was saved
@@ -42,7 +38,6 @@ export interface Summary {
   id: string;
   title: string;
   latest: number;
-  status: Status;
   savedAt: string;
 }
 export type NewVersion = Omit<Version, "version" | "savedAt" | "title">;
@@ -52,7 +47,6 @@ export interface Catalog {
   versions(id: string): Promise<VersionInfo[]>; // newest first
   get(id: string, version: number): Promise<Version | undefined>;
   save(v: NewVersion): Promise<Version>; // becomes the next version
-  setStatus(id: string, version: number, status: Status): Promise<void>;
 }
 
 export function titleOf(json: string, fallback: string): string {
@@ -64,13 +58,14 @@ export function titleOf(json: string, fallback: string): string {
   }
 }
 
-const info = ({ json: _, ...rest }: Version): VersionInfo => rest;
+// Items saved before status was dropped still carry one; it isn't passed on.
+const info = ({ json: _, status: __, ...rest }: Version & { status?: unknown }): VersionInfo => rest;
 
 function summaries(items: VersionInfo[]): Summary[] {
   const latest = new Map<string, VersionInfo>();
   for (const v of items) if ((latest.get(v.id)?.version ?? 0) < v.version) latest.set(v.id, v);
   return [...latest.values()]
-    .map((v) => ({ id: v.id, title: v.title, latest: v.version, status: v.status, savedAt: v.savedAt }))
+    .map((v) => ({ id: v.id, title: v.title, latest: v.version, savedAt: v.savedAt }))
     .sort((a, b) => a.title.localeCompare(b.title));
 }
 
@@ -112,13 +107,6 @@ export class FileCatalog implements Catalog {
     return saved;
   }
 
-  async setStatus(id: string, version: number, status: Status) {
-    const items = await this.all();
-    const v = items.find((x) => x.id === id && x.version === version);
-    if (!v) throw new Error(`No version ${version} of "${id}"`);
-    v.status = status;
-    await this.write(items);
-  }
 }
 
 // The DynamoDB table.
@@ -138,8 +126,7 @@ export class TableCatalog implements Catalog {
       const page = await this.db.send(
         new ScanCommand({
           TableName: this.table,
-          ProjectionExpression: "id, version, title, #s, savedAt",
-          ExpressionAttributeNames: { "#s": "status" },
+          ProjectionExpression: "id, version, title, savedAt",
           ExclusiveStartKey: start,
         }),
       );
@@ -184,18 +171,6 @@ export class TableCatalog implements Catalog {
     throw new Error("unreachable");
   }
 
-  async setStatus(id: string, version: number, status: Status) {
-    await this.db.send(
-      new UpdateCommand({
-        TableName: this.table,
-        Key: { id, version },
-        UpdateExpression: "SET #s = :s",
-        ConditionExpression: "attribute_exists(version)",
-        ExpressionAttributeNames: { "#s": "status" },
-        ExpressionAttributeValues: { ":s": status },
-      }),
-    );
-  }
 }
 
 // Make the table if it isn't there: on-demand billing, keyed by process id and version.

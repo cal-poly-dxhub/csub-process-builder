@@ -1,6 +1,6 @@
 // Drives the demo page in headless Chromium the way a person would: both examples, clicking a
 // box, a typo, broken JSON, reload, discard, zoom, a whole run on the Run tab, then the catalog:
-// saving versions, opening an old one, bringing it back, status, a new process. Not part of
+// saving versions, opening an old one, bringing it back, a new process. Not part of
 // `npm test`. It never touches AWS: the catalog is a throwaway local file and the AI is scripted.
 //
 //   npm run browser
@@ -260,7 +260,7 @@ try {
   check("catalog: an edit shows as unsaved", (await page.textContent("#edited")) === "Unsaved changes to v1" && (await page.textContent("#save")) === "Save as v2");
   await page.click("#save");
   await pause(500);
-  check("catalog: Save makes v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · draft · Saved from the editor", "v1 · live · Hand-written example"]), (await versionNames()).join(" | "));
+  check("catalog: Save makes v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · Saved from the editor", "v1 · Hand-written example"]), (await versionNames()).join(" | "));
   check("catalog: nothing unsaved after saving", (await page.textContent("#edited")) === "");
   const showBoxes = () => page.$$eval(".node.show", (n) => n.map((x) => x.textContent));
   check("catalog: the diagram shows v2", (await showBoxes()).includes("Card: Who approves it"));
@@ -269,10 +269,7 @@ try {
   check("catalog: opening v1 shows v1", (await showBoxes()).includes("Card: Who approves") && (await page.textContent("#save")) === "Save as v3");
   await page.click("#save");
   await pause(500);
-  check("catalog: saving v1 unchanged brings it back as v3", (await versionNames())[0] === "v3 · draft · Brought back v1" && (await showBoxes()).includes("Card: Who approves"), (await versionNames())[0]);
-  await page.selectOption("#vstatus", "live");
-  await pause(400);
-  check("catalog: status changes", (await versionNames())[0] === "v3 · live · Brought back v1", (await versionNames())[0]);
+  check("catalog: saving v1 unchanged brings it back as v3", (await versionNames())[0] === "v3 · Brought back v1" && (await showBoxes()).includes("Card: Who approves"), (await versionNames())[0]);
   await replace(text.replace('"title": "Who approves",', '"title": "Approvals",'));
   dialogAnswer = "";
   await page.selectOption("#version", "2");
@@ -305,11 +302,11 @@ try {
   await pause(800);
   const log = await page.$$eval(".ai-log li", (n) => n.map((x) => x.textContent));
   check("ai: it drafts, sees the error, fixes it", log.includes("Wrote the page: 1 error") && log.includes("Changed part of the page: no problems"), log.join(" | "));
-  check("ai: saved as a new draft version", log.at(-1) === `Saved as v${Number(latestBefore) + 1}, a draft`, log.at(-1));
+  check("ai: saved as a new version", log.at(-1) === `Saved as v${Number(latestBefore) + 1}`, log.at(-1));
   check("ai: the summary and open questions", (await page.textContent(".ai-summary")).includes("Open questions:"));
   check("ai: what it cost", /tokens in .* About \$\d+\.\d\d at list prices\./.test(await page.textContent(".ai-panel p.small")), await page.textContent(".ai-panel p.small"));
   const newest = (await page.$$eval("#version option", (o) => o.map((x) => x.textContent)))[0];
-  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · draft · AI: Draft this process from its documents.`, newest);
+  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents.`, newest);
   // The title wraps onto two lines in the oval; SVG text joins them without a space.
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);

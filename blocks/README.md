@@ -74,15 +74,15 @@ written in it, so the checker enforces them:
 
 **The catalog.** One item per process version, keyed by process id and version number, in the
 DynamoDB table `admin-assistant-processes`. The item holds the process JSON (tree, title,
-description, example questions), its status (draft, live, paused), owner, a note on what saved it,
-and the names and fingerprints of the process's documents at that moment. Versions never change
-except for their status. Save makes a new version; going back is opening an old one and saving it.
+description, example questions), its owner, a note on what saved it, and the names and
+fingerprints of the process's documents at that moment. Versions never change. Save makes a new
+version; going back is opening an old one and saving it.
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the
 page's problems from the same checker the page uses. It changes the page with two tools,
 `write_json` (the whole page) and `replace_in_json` (one exact piece); every edit is checked, sent
 to the page, and its problems go back to it, for up to 10 edits. It ends with a summary and the
-open questions the documents don't settle, and the result is saved as a new draft version. Each
+open questions the documents don't settle, and the result is saved as a new version. Each
 request starts fresh. Claude Opus 5.5 on Bedrock (`us.` cross-region profile, csub-admin), effort
 high; the documents and instructions are cached between rounds.

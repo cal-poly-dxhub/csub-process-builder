@@ -4,7 +4,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
 import { edit } from "./agent.ts";
-import { STATUSES, type Status, type Version } from "./catalog.ts";
+import type { Version } from "./catalog.ts";
 import { DocStore } from "./docs.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
@@ -98,7 +98,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       const newId = slug(name);
       if (!newId) throw new HttpError(400, "Give the process a name");
       if ((await catalog.versions(newId)).length) throw new HttpError(409, `There's already a process with the id "${newId}"`);
-      const v = await catalog.save({ id: newId, json: skeleton(newId, name), status: "draft", owner: "You", note: "New process", sources: [] });
+      const v = await catalog.save({ id: newId, json: skeleton(newId, name), owner: "You", note: "New process", sources: [] });
       return send(res, 201, v), true;
     }
   }
@@ -112,7 +112,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id
   if (!sub && method === "GET") return send(res, 200, await versions()), true;
 
-  // /api/processes/:id/v[/:version[/status]]
+  // /api/processes/:id/v[/:version]
   if (sub === "v") {
     if (!a && method === "POST") {
       const all = await versions();
@@ -126,8 +126,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       }
       if (parsedId !== undefined && parsedId !== id) throw new HttpError(400, `The JSON's id is "${String(parsedId)}", but this process is "${id}"`);
       const sources = (await docs.list(id)).map(({ name, size, sha256 }) => ({ name, size, sha256 }));
-      const status = STATUSES.includes(input.status as Status) ? (input.status as Status) : "draft";
-      const v = await catalog.save({ id, json, status, owner: all[0].owner, note: String(input.note ?? "Saved from the editor"), sources });
+      const v = await catalog.save({ id, json, owner: all[0].owner, note: String(input.note ?? "Saved from the editor"), sources });
       return send(res, 201, v), true;
     }
     const version = Number(a);
@@ -137,16 +136,10 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       if (!v) throw new HttpError(404, `No version ${version} of "${id}"`);
       return send(res, 200, v), true;
     }
-    if (b === "status" && method === "POST") {
-      const status = (await jsonBody(req)).status as Status;
-      if (!STATUSES.includes(status)) throw new HttpError(400, `Status is one of: ${STATUSES.join(", ")}`);
-      await catalog.setStatus(id, version, status);
-      return send(res, 200, { ok: true }), true;
-    }
   }
 
   // /api/processes/:id/ai: the AI edits the page it's given. Events stream back one JSON line
-  // each; when it's done, a changed page is saved as a new draft version.
+  // each; when it's done, a changed page is saved as a new version.
   if (sub === "ai" && method === "POST") {
     const all = await versions();
     const input = await jsonBody(req);
@@ -170,7 +163,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
         }
         const note = `AI: ${request.length > 70 ? `${request.slice(0, 70)}...` : request}${e.stoppedEarly ? " (stopped early)" : ""}`;
         const sources = list.map(({ name, size, sha256 }) => ({ name, size, sha256 }));
-        const saved = await catalog.save({ id, json: e.json, status: "draft", owner: all[0].owner, note, sources });
+        const saved = await catalog.save({ id, json: e.json, owner: all[0].owner, note, sources });
         write({ ...e, version: saved.version });
       }
     } catch (err) {

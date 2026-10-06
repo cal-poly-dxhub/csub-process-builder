@@ -8,7 +8,7 @@ import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { renderAi, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
-import { api, type Status, type Version, type VersionInfo } from "./api.ts";
+import { api, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
 import { renderDetails } from "./details.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
@@ -31,7 +31,6 @@ const details = $<HTMLElement>("#details");
 const runBox = $<HTMLElement>("#run");
 const processPicker = $<HTMLSelectElement>("#process");
 const versionPicker = $<HTMLSelectElement>("#version");
-const statusPicker = $<HTMLSelectElement>("#vstatus");
 const editedLabel = $<HTMLElement>("#edited");
 const measure = canvasMeasure();
 
@@ -387,7 +386,7 @@ function drawAi() {
 function lock(on: boolean) {
   view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
   app.classList.toggle("locked", on);
-  for (const sel of ["#process", "#version", "#vstatus", "#new", "#save", "#discard"]) ($(sel) as HTMLButtonElement).disabled = on;
+  for (const sel of ["#process", "#version", "#new", "#save", "#discard"]) ($(sel) as HTMLButtonElement).disabled = on;
   if (!on) showEdited();
 }
 
@@ -460,7 +459,7 @@ function onAiEvent(e: AiEvent): number | undefined {
   if (e.type === "done") {
     ai.summary = e.summary;
     if (e.stoppedEarly) ai.log.push({ kind: "error", text: `Stopped early: ${e.stoppedEarly}` });
-    ai.log.push({ kind: "done", text: e.version ? `Saved as v${e.version}, a draft` : "No changes to save" });
+    ai.log.push({ kind: "done", text: e.version ? `Saved as v${e.version}` : "No changes to save" });
     drawAi();
     return e.version;
   }
@@ -468,7 +467,7 @@ function onAiEvent(e: AiEvent): number | undefined {
   return undefined;
 }
 
-// The catalog: which process and version is open, saving, going back, status.
+// The catalog: which process and version is open, saving, going back.
 
 function setText(text: string) {
   setting = true;
@@ -497,9 +496,8 @@ function fail(e: unknown) {
 async function refreshVersions() {
   versions = await api.versions(processId);
   versionPicker.replaceChildren(
-    ...versions.map((v) => new Option(`v${v.version} · ${v.status} · ${v.note}`, String(v.version), false, v.version === loaded?.version)),
+    ...versions.map((v) => new Option(`v${v.version} · ${v.note}`, String(v.version), false, v.version === loaded?.version)),
   );
-  statusPicker.value = loaded?.status ?? "draft";
   showEdited();
 }
 
@@ -558,17 +556,6 @@ $("#discard").addEventListener("click", () => {
   if (!loaded) return;
   edits.clear(processId);
   setText(loaded.json);
-});
-
-statusPicker.addEventListener("change", async () => {
-  if (!loaded) return;
-  try {
-    await api.setStatus(processId, loaded.version, statusPicker.value as Status);
-    loaded = { ...loaded, status: statusPicker.value as Status };
-    await refreshVersions();
-  } catch (e) {
-    fail(e);
-  }
 });
 
 $("#new").addEventListener("click", async () => {

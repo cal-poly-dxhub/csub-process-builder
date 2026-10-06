@@ -14,7 +14,7 @@ const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 describe("catalog (local file)", () => {
   test("versions count up per process; the list shows each process's latest", async () => {
     const c = new FileCatalog(path.join(tmp(), "catalog.json"));
-    const base = { owner: "Office", note: "n", sources: [], status: "draft" as const };
+    const base = { owner: "Office", note: "n", sources: [] };
     expect((await c.save({ ...base, id: "a", json: '{"title":"A one"}' })).version).toBe(1);
     expect((await c.save({ ...base, id: "a", json: '{"title":"A two"}' })).version).toBe(2);
     expect((await c.save({ ...base, id: "b", json: "not json" })).version).toBe(1);
@@ -22,9 +22,7 @@ describe("catalog (local file)", () => {
     expect((await c.versions("a")).map((v) => v.version)).toEqual([2, 1]);
     expect(await c.versions("a")).not.toHaveProperty("0.json");
     expect((await c.get("a", 1))?.json).toBe('{"title":"A one"}');
-    await c.setStatus("a", 1, "live");
-    expect((await c.get("a", 1))?.status).toBe("live");
-    await expect(c.setStatus("a", 9, "live")).rejects.toThrow("No version 9");
+    expect(await c.get("a", 9)).toBeUndefined();
   });
 
   test("titles come from the JSON", () => {
