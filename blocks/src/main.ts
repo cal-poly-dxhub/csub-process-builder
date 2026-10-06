@@ -430,7 +430,7 @@ async function runAi(request: string) {
 }
 
 type AiEvent =
-  | { type: "start"; docs: number }
+  | { type: "start"; docs: number; model: string }
   | { type: "note"; text: string }
   | { type: "edit"; tool: string; json: string; problems: string[]; errors: number }
   | { type: "refused"; tool: string; reason: string }
@@ -441,7 +441,7 @@ type AiEvent =
 // One event from the AI. Returns the version it saved, if this is the end.
 function onAiEvent(e: AiEvent): number | undefined {
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  if (e.type === "start") ai.log.push({ kind: "note", text: `Reading ${plural(e.docs, "document")}, the page and its problems...` });
+  if (e.type === "start") ai.log.push({ kind: "note", text: `${e.model[0].toUpperCase()}${e.model.slice(1)} is reading ${plural(e.docs, "document")}, the page and its problems...` });
   if (e.type === "note") ai.log.push({ kind: "note", text: e.text });
   if (e.type === "edit") {
     setText(e.json);

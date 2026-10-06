@@ -29,8 +29,9 @@ export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
     profile: env.BLOCKS_AWS_PROFILE ?? "csub-admin",
     region: env.BLOCKS_AWS_REGION ?? "us-west-2",
     table: env.BLOCKS_TABLE ?? "admin-assistant-processes",
-    // A US cross-region inference profile: inference stays in US regions.
-    model: env.BLOCKS_MODEL ?? "us.anthropic.claude-opus-5-5",
+    // A US cross-region inference profile: inference stays in US regions. Opus 5.5 was often
+    // overloaded on Bedrock (2026-10-06); Opus 5 has had the capacity.
+    model: env.BLOCKS_MODEL ?? "us.anthropic.claude-opus-5",
   };
 }
 

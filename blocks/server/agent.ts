@@ -12,7 +12,21 @@ import { sourceProblems, type Doc } from "../src/sources.ts";
 import type { Path } from "../src/types.ts";
 import { SYSTEM } from "./prompt.ts";
 
+// List prices, per million tokens. Bedrock's may differ; shown as an estimate.
+export interface Price {
+  input: number;
+  cacheWrite: number;
+  cacheRead: number;
+  output: number;
+}
+export const PRICES: Record<string, Price> = {
+  "Claude Opus 5": { input: 5, cacheWrite: 6.25, cacheRead: 0.5, output: 25 },
+  "Claude Opus 5.5": { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
+};
+
 export interface Model {
+  name: string; // shown on the page: which model did the work
+  price: Price;
   complete(request: { system: string; messages: Anthropic.MessageParam[]; tools: Anthropic.Tool[]; signal?: AbortSignal }): Promise<Anthropic.Message>;
 }
 
@@ -24,7 +38,7 @@ export interface Usage {
 }
 
 export type Event =
-  | { type: "start"; docs: number }
+  | { type: "start"; docs: number; model: string }
   | { type: "note"; text: string } // what the model says between edits
   | { type: "edit"; tool: string; json: string; problems: string[]; errors: number }
   | { type: "refused"; tool: string; reason: string } // an edit that couldn't be applied
@@ -54,9 +68,7 @@ const sleep = (seconds: number, signal?: AbortSignal) =>
   });
 const MAX_CALLS = MAX_EDITS + 4; // a few replies without edits, then it stops regardless
 
-// List prices for Claude Opus 5.5, per million tokens. Bedrock's may differ; shown as an estimate.
-const PRICE = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 };
-export const costOf = (u: Usage) => (u.input * PRICE.input + u.cacheWrite * PRICE.cacheWrite + u.cacheRead * PRICE.cacheRead + u.output * PRICE.output) / 1e6;
+export const costOf = (u: Usage, p: Price) => (u.input * p.input + u.cacheWrite * p.cacheWrite + u.cacheRead * p.cacheRead + u.output * p.output) / 1e6;
 
 export const TOOLS: Anthropic.Tool[] = [
   {
@@ -159,7 +171,7 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
   let stoppedEarly: string | undefined;
   let summary = "";
   let calls = 0;
-  yield { type: "start", docs: docs.length };
+  yield { type: "start", docs: docs.length, model: model.name };
 
   for (;;) {
     if (++calls > MAX_CALLS) {
@@ -186,7 +198,7 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
     usage.cacheWrite += reply.usage.cache_creation_input_tokens ?? 0;
     usage.cacheRead += reply.usage.cache_read_input_tokens ?? 0;
     usage.output += reply.usage.output_tokens;
-    yield { type: "usage", usage: { ...usage }, cost: costOf(usage) };
+    yield { type: "usage", usage: { ...usage }, cost: costOf(usage, model.price) };
 
     const text = reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
@@ -236,5 +248,5 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
     messages.push({ role: "user", content: results });
   }
 
-  yield { type: "done", json: page, changed: page !== input.json, summary, usage, cost: costOf(usage), stoppedEarly };
+  yield { type: "done", json: page, changed: page !== input.json, summary, usage, cost: costOf(usage, model.price), stoppedEarly };
 }

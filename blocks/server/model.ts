@@ -1,15 +1,25 @@
-// The model behind the AI: Claude Opus 5.5 on Bedrock, or a scripted fake for tests.
+// The model behind the AI: Claude Opus 5 on Bedrock, or a scripted fake for tests.
 
 import AnthropicBedrock from "@anthropic-ai/bedrock-sdk";
 import type Anthropic from "@anthropic-ai/sdk";
-import type { Model } from "./agent.ts";
+import { PRICES, type Model } from "./agent.ts";
 import { useProfile, type Options } from "./service.ts";
+
+// "us.anthropic.claude-opus-5" -> "Claude Opus 5"
+export function modelName(id: string): string {
+  const m = /claude-(opus|sonnet|haiku)-(\d+)(?:-(\d+))?/.exec(id);
+  if (!m) return id;
+  return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] && m[3].length === 1 ? `.${m[3]}` : ""}`;
+}
 
 // Bedrock's InvokeModel API, with the US cross-region profile, through the AWS login.
 export function bedrockModel(options: Options): Model {
   useProfile(options);
   const client = new AnthropicBedrock({ awsRegion: options.region });
+  const name = modelName(options.model);
   return {
+    name,
+    price: PRICES[name] ?? PRICES["Claude Opus 5"],
     async complete({ system, messages, tools, signal }) {
       const stream = client.messages.stream(
         {
@@ -47,6 +57,8 @@ export function fakeModel(): Model {
   const say = (text: string) => ({ type: "text", text, citations: null }) as unknown as Anthropic.ContentBlock;
 
   return {
+    name: "a scripted fake",
+    price: PRICES["Claude Opus 5"],
     async complete({ messages }) {
       const first = messages[0].content as Anthropic.ContentBlockParam[];
       const asked = (first.at(-1) as { text: string }).text;

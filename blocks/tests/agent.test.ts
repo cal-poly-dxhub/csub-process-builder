@@ -2,8 +2,8 @@ import fs from "node:fs";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
-import { busy, costOf, edit, firstMessage, MAX_EDITS, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
-import { fakeModel } from "../server/model.ts";
+import { busy, costOf, edit, firstMessage, MAX_EDITS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
+import { fakeModel, modelName } from "../server/model.ts";
 import { SYSTEM } from "../server/prompt.ts";
 import type { Doc } from "../src/sources.ts";
 
@@ -22,6 +22,8 @@ async function all(model: Model, i = input()): Promise<Event[]> {
 function scripted(replies: { content: unknown[]; stop?: string; details?: unknown }[]) {
   const sent: Anthropic.MessageParam[][] = [];
   const model: Model = {
+    name: "scripted",
+    price: PRICES["Claude Opus 5"],
     async complete({ messages }) {
       sent.push(structuredClone(messages));
       const r = replies[Math.min(sent.length - 1, replies.length - 1)];
@@ -56,6 +58,12 @@ describe("the AI's three things", () => {
     expect(problemsOf(text, []).lines).toContain(
       'error: blocks[9] (fill).file: The process has no document named "hospitality-request.pdf". Its documents: none yet',
     );
+  });
+
+  test("model names for the page", () => {
+    expect(modelName("us.anthropic.claude-opus-5")).toBe("Claude Opus 5");
+    expect(modelName("us.anthropic.claude-opus-5-5")).toBe("Claude Opus 5.5");
+    expect(modelName("anthropic.claude-haiku-4-5-20251001-v1:0")).toBe("Claude Haiku 4.5");
   });
 
   test("the instructions carry the schema", () => {
@@ -114,6 +122,8 @@ describe("the loop", () => {
     expect(busy(new Error("Invalid model"))).toBeUndefined();
     let calls = 0;
     const flaky: Model = {
+      name: "flaky",
+      price: PRICES["Claude Opus 5"],
       async complete(r) {
         if (++calls < 3) throw new Error("Overloaded");
         return scripted([{ content: [say("Summary: fine.\nOpen questions:\n- None")], stop: "end_turn" }]).model.complete(r);
@@ -126,7 +136,7 @@ describe("the loop", () => {
       "Bedrock is busy (overloaded). Trying again in 0 seconds...",
     ]);
     expect(events.at(-1)).toMatchObject({ type: "done", summary: "Summary: fine.\nOpen questions:\n- None" });
-    const down: Model = { complete: async () => { throw new Error("Overloaded"); } };
+    const down: Model = { name: "down", price: PRICES["Claude Opus 5"], complete: async () => { throw new Error("Overloaded"); } };
     await expect((async () => { for await (const _ of edit(down, input(), undefined, [0, 0])); })()).rejects.toThrow("Overloaded");
   });
 
@@ -134,7 +144,7 @@ describe("the loop", () => {
     const { model } = scripted([{ content: [say("Summary: nothing to do.\nOpen questions:\n- None")], stop: "end_turn" }]);
     const done = (await all(model)).at(-1) as Extract<Event, { type: "done" }>;
     expect(done.usage).toEqual({ input: 1000, cacheWrite: 500, cacheRead: 2000, output: 100 });
-    expect(done.cost).toBeCloseTo(costOf(done.usage));
-    expect(done.cost).toBeCloseTo((1000 * 4 + 500 * 5 + 2000 * 0.2 + 100 * 20) / 1e6);
+    expect(done.cost).toBeCloseTo(costOf(done.usage, PRICES["Claude Opus 5"]));
+    expect(done.cost).toBeCloseTo((1000 * 5 + 500 * 6.25 + 2000 * 0.5 + 100 * 25) / 1e6);
   });
 });
