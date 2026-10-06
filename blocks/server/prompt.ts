@@ -2,7 +2,6 @@
 // Bedrock can cache it.
 
 import hospitality from "../examples/hospitality.json" with { type: "json" };
-import studentHire from "../examples/student-hire.json" with { type: "json" };
 import schema from "../process.schema.json" with { type: "json" };
 
 // JSON on one line where it fits, the way the examples are written by hand.
@@ -74,18 +73,15 @@ Facts hold the numbers rules use: limits, caps, rates. A constant: {name, value}
 
 Writing: text is what the person reads: plain words, second person, short. help says where to find an answer. {{answer_name}} in text shows an earlier answer. description says in one or two sentences what the process covers and what it doesn't. examples are three to five things a staff member might type when they need this process.
 
-Two examples, written by hand. They are the standard to aim for in shape, size and level of detail. Their forms, signers, limits and amounts are made up for a demo: never copy their content, only how they are built.
+An example, written by hand. It is the standard to aim for in shape, size and level of detail. Its forms, signers, caps and rules are made up for a demo: never copy its content, only how it is built.
 - One block per real step. Nothing the person doesn't need, and nothing said twice.
 - One fill_form per PDF. A second fill_form only for a different PDF, never a copy of the same one with a few rows changed.
 - Short titles. Text of a sentence or two. Help that says where to find the answer.
 - Signing orders as cards; limits and caps as facts; checks as conditional arrows with a short label, leading to a one-line info that says what to fix.
-- Size: student hire below is 14 blocks. A process with more rules in its documents needs more blocks, in proportion; not three times as many.
-- These examples are short on purpose. Where the documents list what to have ready, one short opening info is worth adding; where they don't, skip it.
+- Size: the example is 13 blocks. A process with more rules in its documents needs more blocks, in proportion; not three times as many.
+- The example is short on purpose. Where the documents list what to have ready, one short opening info is worth adding; where they don't, skip it.
 
-Example: student hire
-${compact(studentHire)}
-
-Example: hospitality
+Example: food for a department event
 ${compact(hospitality)}
 
 The JSON Schema:
