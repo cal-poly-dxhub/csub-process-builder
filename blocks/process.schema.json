@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "process.schema.json",
+  "title": "Process",
+  "description": "One process: a title, the block it starts at, and its blocks. Arrows join the blocks and carry all the logic. Rules this schema can't express are in README.md and enforced by the checker.",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "description": "Unique id of the process, lowercase with dashes, like student-hire." },
+    "title": { "type": "string", "description": "The process name, drawn in the oval at the top of the diagram." },
+    "start": { "type": "string", "description": "The id of the first block." },
+    "blocks": {
+      "type": "array",
+      "description": "Every block in the process. Their order is the order the diagram tries to keep down the main path.",
+      "items": {
+        "anyOf": [
+          { "$ref": "#/$defs/question" },
+          { "$ref": "#/$defs/fields" },
+          { "$ref": "#/$defs/info" },
+          { "$ref": "#/$defs/card" },
+          { "$ref": "#/$defs/blank_form" },
+          { "$ref": "#/$defs/fill_form" },
+          { "$ref": "#/$defs/ai_step" }
+        ]
+      }
+    }
+  },
+  "required": ["id", "title", "start", "blocks"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "description": "Unique within the process, lowercase with underscores, like form_105. Arrows point at it. For a question it is also the name its answer is saved under." },
+    "title": { "type": "string", "description": "Short name for the diagram only. The box shows it as \"Type: Title\". The person never sees it." },
+    "text": { "type": "string", "description": "What the person reads. May include {{name}} to show an earlier answer." },
+    "help": { "type": "string", "description": "A hint under the text: where to find the answer, what to write." },
+    "arrows": {
+      "type": "array",
+      "description": "Where to go next, checked in order; the first arrow whose condition is true wins. Every arrow but the last has a when and a label; the last has neither and is the otherwise. A block with no arrows is an end.",
+      "items": { "$ref": "#/$defs/arrow" }
+    },
+    "arrow": {
+      "type": "object",
+      "properties": {
+        "to": { "type": "string", "description": "The id of the next block." },
+        "when": { "type": "string", "description": "The condition, a formula on earlier answers, like total / headcount > cap[funding][meal]. Leave out on the last arrow." },
+        "label": { "type": "string", "description": "The condition in plain words, drawn on the arrow, like over the per-person cap. Required when there is a when." }
+      },
+      "required": ["to"],
+      "additionalProperties": false
+    },
+    "question": {
+      "type": "object",
+      "description": "Ask: the person picks one of the listed answers. Each option is an arrow.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "question" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "help": { "$ref": "#/$defs/help" },
+        "options": {
+          "type": "array",
+          "description": "Two or more. Each is a button the person can pick, and the arrow it follows.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string", "description": "The button text, also drawn on the arrow." },
+              "value": { "type": "string", "description": "What is saved when picked. Formulas test this, so rewording the label breaks nothing." },
+              "to": { "type": "string", "description": "The id of the block this answer goes to." }
+            },
+            "required": ["label", "value", "to"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["id", "type", "title", "text", "options"],
+      "additionalProperties": false
+    },
+    "fields": {
+      "type": "object",
+      "description": "Ask: the person types or uploads one or more answers.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "fields" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "help": { "$ref": "#/$defs/help" },
+        "fields": {
+          "type": "array",
+          "description": "One or more inputs, shown together.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "description": "The answer's name, unique in the process. Formulas and forms use it." },
+              "label": { "type": "string", "description": "Shown next to the input." },
+              "type": { "enum": ["text", "longtext", "number", "date", "file", "choice"], "description": "Which input, and which check: a number must be a number, a date a date, a choice one of its options." },
+              "options": {
+                "type": "array",
+                "description": "Only on a choice: the answers to pick from, two or more. No arrows; a field doesn't branch. If the answer changes where the person goes next, use a question instead.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": { "type": "string", "description": "What the person sees in the list." },
+                    "value": { "type": "string", "description": "What is saved when picked. Formulas test this." }
+                  },
+                  "required": ["label", "value"],
+                  "additionalProperties": false
+                }
+              },
+              "help": { "type": "string", "description": "A hint under the input." },
+              "required": { "type": "boolean", "description": "True unless set to false." }
+            },
+            "required": ["name", "label", "type"],
+            "additionalProperties": false
+          }
+        },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text", "fields", "arrows"],
+      "additionalProperties": false
+    },
+    "info": {
+      "type": "object",
+      "description": "Show: a message, a checklist or an example.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "info" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text"],
+      "additionalProperties": false
+    },
+    "card": {
+      "type": "object",
+      "description": "Show: an ordered list of who does what, like a signing order.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "card" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "type": "string", "description": "The card's heading, like Who signs, in order." },
+        "rows": {
+          "type": "array",
+          "description": "In order. Each row is one person or office and what they do.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "who": { "type": "string" },
+              "what": { "type": "string" }
+            },
+            "required": ["who", "what"],
+            "additionalProperties": false
+          }
+        },
+        "yours": { "type": "integer", "description": "How many rows, from the top, are the person's part. The card marks where their part ends." },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text", "rows", "yours"],
+      "additionalProperties": false
+    },
+    "blank_form": {
+      "type": "object",
+      "description": "Show: a blank form or a guide to download.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "blank_form" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "file": { "type": "string", "description": "The file's name in the process's source files." },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text", "file"],
+      "additionalProperties": false
+    },
+    "fill_form": {
+      "type": "object",
+      "description": "Show: the app fills a PDF from the answers and hands it back.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "fill_form" },
+        "title": { "$ref": "#/$defs/title" },
+        "text": { "$ref": "#/$defs/text" },
+        "file": { "type": "string", "description": "The blank PDF's name in the process's source files." },
+        "map": {
+          "type": "array",
+          "description": "What goes in each PDF field.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": { "type": "string", "description": "The field's name inside the PDF." },
+              "value": { "type": "string", "description": "What to put in it, usually an answer like {{total}}." }
+            },
+            "required": ["field", "value"],
+            "additionalProperties": false
+          }
+        },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "text", "file", "map"],
+      "additionalProperties": false
+    },
+    "ai_step": {
+      "type": "object",
+      "description": "Do: a model reads or drafts something. Its one arrow points at an Ask, which shows the result filled in for the person to confirm or edit. No arrow can test the result until they do.",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "type": { "const": "ai_step" },
+        "title": { "$ref": "#/$defs/title" },
+        "instructions": { "type": "string", "description": "What the model should do." },
+        "inputs": {
+          "type": "array",
+          "description": "The names of the earlier answers the model may see. Nothing else.",
+          "items": { "type": "string" }
+        },
+        "arrows": { "$ref": "#/$defs/arrows" }
+      },
+      "required": ["id", "type", "title", "instructions", "inputs", "arrows"],
+      "additionalProperties": false
+    }
+  }
+}
