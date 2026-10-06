@@ -3,7 +3,7 @@ import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
 import { busy, costOf, edit, firstMessage, MAX_EDITS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
-import { fakeModel, modelName } from "../server/model.ts";
+import { fakeModel, modelName, thinkingFor } from "../server/model.ts";
 import { SYSTEM } from "../server/prompt.ts";
 import type { Doc } from "../src/sources.ts";
 
@@ -72,6 +72,16 @@ describe("the AI's three things", () => {
     expect(modelName("us.anthropic.claude-opus-5")).toBe("Claude Opus 5");
     expect(modelName("us.anthropic.claude-opus-5-5")).toBe("Claude Opus 5.5");
     expect(modelName("anthropic.claude-haiku-4-5-20251001-v1:0")).toBe("Claude Haiku 4.5");
+    expect(modelName("us.anthropic.claude-sonnet-4-6")).toBe("Claude Sonnet 4.6");
+    expect(PRICES[modelName("us.anthropic.claude-sonnet-5-5")]).toEqual({ input: 2, cacheWrite: 2.5, cacheRead: 0.2, output: 10 });
+  });
+
+  test("thinking off, in the form each model takes", () => {
+    expect(thinkingFor("us.anthropic.claude-sonnet-4-6", "off")).toBeUndefined(); // off unless asked
+    expect(thinkingFor("us.anthropic.claude-sonnet-5-5", "off")).toEqual({ type: "between_tools" }); // "disabled" is a 400
+    expect(thinkingFor("us.anthropic.claude-opus-5-5", "off")).toBeUndefined(); // always thinks
+    expect(thinkingFor("us.anthropic.claude-opus-5", "off")).toEqual({ type: "disabled" });
+    expect(thinkingFor("us.anthropic.claude-sonnet-4-6", "on")).toEqual({ type: "adaptive" });
   });
 
   test("the instructions carry the schema", () => {
@@ -146,6 +156,17 @@ describe("the loop", () => {
     expect(events.at(-1)).toMatchObject({ type: "done", summary: "Summary: fine.\nOpen questions:\n- None" });
     const down: Model = { name: "down", price: PRICES["Claude Opus 5"], complete: async () => { throw new Error("Overloaded"); } };
     await expect((async () => { for await (const _ of edit(down, input(), undefined, [0, 0])); })()).rejects.toThrow("Overloaded");
+  });
+
+  test("notes and a summary written as thinking blocks with text still show (Sonnet 5.5, thinking off)", async () => {
+    const thought = (t: string) => ({ type: "thinking", thinking: t, signature: "s" });
+    const { model } = scripted([
+      { content: [thought("Fixing the title."), use("replace_in_json", { old: '"title": "Hospitality', new: '"title": "Hosting' })] },
+      { content: [thought("Summary: renamed it."), { type: "thinking", thinking: "", signature: "s" }], stop: "end_turn" },
+    ]);
+    const events = await all(model);
+    expect(events.filter((e) => e.type === "note")).toEqual([{ type: "note", text: "Fixing the title." }]);
+    expect(events.at(-1)).toMatchObject({ type: "done", summary: "Summary: renamed it." });
   });
 
   test("cost adds up every reply", async () => {

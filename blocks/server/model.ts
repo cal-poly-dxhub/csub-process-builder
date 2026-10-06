@@ -1,4 +1,4 @@
-// The model behind the AI: Claude Opus 5 on Bedrock, or a scripted fake for tests.
+// The model behind the AI: Claude on Bedrock, or a scripted fake for tests.
 
 import AnthropicBedrock from "@anthropic-ai/bedrock-sdk";
 import type Anthropic from "@anthropic-ai/sdk";
@@ -12,13 +12,26 @@ export function modelName(id: string): string {
   return `Claude ${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] && m[3].length === 1 ? `.${m[3]}` : ""}`;
 }
 
+// Thinking on or off, in the form each model takes. Sonnet 4.6 thinks only when asked. Sonnet 5.5
+// can't be "disabled"; "between_tools" is its lowest setting (no thinking, short notes between tool
+// calls). Opus 5.5 always thinks. The rest think by default and can be disabled at effort high or
+// below.
+export function thinkingFor(id: string, thinking: "on" | "off"): Anthropic.ThinkingConfigParam | undefined {
+  if (thinking === "on") return { type: "adaptive" };
+  if (/claude-sonnet-4-6/.test(id)) return undefined;
+  if (/claude-sonnet-5-5/.test(id)) return { type: "between_tools" };
+  if (/claude-opus-5-5/.test(id)) return undefined;
+  return { type: "disabled" };
+}
+
 // Bedrock's InvokeModel API, with the US cross-region profile, through the AWS login.
 export function bedrockModel(options: Options): Model {
   useProfile(options);
   const client = new AnthropicBedrock({ awsRegion: options.region });
   const name = modelName(options.model);
+  const thinking = thinkingFor(options.model, options.thinking);
   return {
-    name,
+    name: options.thinking === "off" ? `${name}, thinking off` : name,
     price: PRICES[name] ?? PRICES["Claude Opus 5"],
     async complete({ system, messages, tools, signal }) {
       const stream = client.messages.stream(
@@ -29,6 +42,7 @@ export function bedrockModel(options: Options): Model {
           cache_control: { type: "ephemeral" }, // and the conversation so far, each round
           messages,
           tools,
+          ...(thinking && { thinking }),
           output_config: { effort: "high" },
         },
         { signal },

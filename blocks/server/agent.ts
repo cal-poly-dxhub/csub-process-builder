@@ -22,6 +22,8 @@ export interface Price {
 export const PRICES: Record<string, Price> = {
   "Claude Opus 5": { input: 5, cacheWrite: 6.25, cacheRead: 0.5, output: 25 },
   "Claude Opus 5.5": { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 },
+  "Claude Sonnet 5.5": { input: 2, cacheWrite: 2.5, cacheRead: 0.2, output: 10 },
+  "Claude Sonnet 4.6": { input: 3, cacheWrite: 3.75, cacheRead: 0.3, output: 15 },
 };
 
 export interface Model {
@@ -213,7 +215,10 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
     usage.output += reply.usage.output_tokens;
     yield { type: "usage", usage: { ...usage }, cost: costOf(usage, model.price) };
 
-    const text = reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+    const said = reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+    // Sonnet 5.5 with thinking off writes its longer notes as thinking blocks with text.
+    const noted = reply.content.flatMap((b) => (b.type === "thinking" && b.thinking ? [b.thinking] : [])).join("\n").trim();
+    const text = said || noted;
     const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (reply.stop_reason === "refusal") {
       stoppedEarly = `the model declined (${reply.stop_details?.category ?? "no reason given"})`;

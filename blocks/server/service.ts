@@ -18,6 +18,7 @@ export interface Options {
   region: string;
   table: string;
   model: string;
+  thinking: "on" | "off";
 }
 
 export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
@@ -32,6 +33,7 @@ export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
     // A US cross-region inference profile: inference stays in US regions. Opus 5.5 was often
     // overloaded on Bedrock (2026-10-06); Opus 5 has had the capacity.
     model: env.BLOCKS_MODEL ?? "us.anthropic.claude-opus-5",
+    thinking: env.BLOCKS_THINKING === "off" ? "off" : "on",
   };
 }
 

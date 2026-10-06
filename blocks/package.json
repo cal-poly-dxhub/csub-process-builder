@@ -7,7 +7,8 @@
     "setup": "tsx scripts/setup.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "browser": "node tests/browser.mjs"
+    "browser": "node tests/browser.mjs",
+    "eval": "tsx scripts/eval.ts"
   },
   "dependencies": {
     "@anthropic-ai/bedrock-sdk": "^0.34.2",
