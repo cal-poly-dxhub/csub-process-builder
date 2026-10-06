@@ -2,6 +2,22 @@
   "id": "hospitality",
   "title": "Food for a department event",
   "start": "occasion",
+  "facts": [
+    {
+      "name": "cap",
+      "keys": ["funding", "meal"],
+      "rows": [
+        { "match": ["state", "breakfast"], "value": 15 },
+        { "match": ["state", "lunch"], "value": 20 },
+        { "match": ["state", "dinner"], "value": 35 },
+        { "match": ["state", "reception"], "value": 15 },
+        { "match": ["foundation", "breakfast"], "value": 25 },
+        { "match": ["foundation", "lunch"], "value": 35 },
+        { "match": ["foundation", "dinner"], "value": 60 },
+        { "match": ["foundation", "reception"], "value": 30 }
+      ]
+    }
+  ],
   "blocks": [
     {
       "id": "occasion",

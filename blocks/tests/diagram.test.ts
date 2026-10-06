@@ -42,7 +42,7 @@ describe("model", () => {
   test("conditional arrows carry label and formula; the last says otherwise; a lone arrow says nothing", () => {
     const d = diagram(studentHire);
     expect(d.edges.filter((e) => e.from === "b7").map((e) => [e.label, e.formula])).toEqual([
-      ["over 20 hours", "hours_per_week > 20"],
+      ["over 20 hours", "hours_per_week > max_hours"],
       ["ends before it starts", "end_date <= start_date"],
       ["new student", "kind == 'new'"],
       ["otherwise", undefined],

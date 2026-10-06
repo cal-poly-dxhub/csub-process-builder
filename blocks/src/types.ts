@@ -98,10 +98,24 @@ export type Block =
 
 export type BlockType = Block["type"];
 
+export interface Constant {
+  name: string;
+  value: number | string;
+}
+
+export interface Table {
+  name: string;
+  keys: string[];
+  rows: { match: string[]; value: number | string }[];
+}
+
+export type Fact = Constant | Table;
+
 export interface Process {
   id: string;
   title: string;
   start: string;
+  facts?: Fact[];
   blocks: Block[];
 }
 

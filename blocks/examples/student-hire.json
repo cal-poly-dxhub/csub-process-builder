@@ -2,6 +2,7 @@
   "id": "student-hire",
   "title": "Hire a student assistant",
   "start": "kind",
+  "facts": [{ "name": "max_hours", "value": 20 }],
   "blocks": [
     {
       "id": "kind",
@@ -111,7 +112,7 @@
         { "name": "account_string", "label": "Account string", "type": "text", "help": "From your budget" }
       ],
       "arrows": [
-        { "to": "too_many_hours", "when": "hours_per_week > 20", "label": "over 20 hours" },
+        { "to": "too_many_hours", "when": "hours_per_week > max_hours", "label": "over 20 hours" },
         { "to": "bad_dates", "when": "end_date <= start_date", "label": "ends before it starts" },
         { "to": "fill_105", "when": "kind == 'new'", "label": "new student" },
         { "to": "fill_108" }

@@ -14,6 +14,7 @@ npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 |---|---|
 | `src/read.ts` | Reads the JSON, keeping where each block sits in the text |
 | `src/check.ts` | Lists every problem: the schema per block type, then the rules below |
+| `src/formula.ts` | Formulas: the answers and facts they can use, checking and running them |
 | `src/model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
 | `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `src/render.ts` | Draws the result as SVG |
@@ -42,3 +43,7 @@ written in it, so the checker enforces them:
 - An AI step has exactly one arrow, and it points at a question or fields block
 - Field names are unique across the process, and don't reuse a question's id
 - Every block can be reached from the start
+- Facts are named apart from every answer. A table's keys are questions or choice fields, every
+  row matches real values, and every combination has a row
+- Every formula parses, uses only answers and facts that exist, with the right types, and comes
+  out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact

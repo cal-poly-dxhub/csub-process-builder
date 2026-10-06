@@ -5,6 +5,7 @@
 
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020";
 import schema from "../process.schema.json";
+import { answersOf, environment, problemWith, TEMPLATE } from "./formula";
 import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types";
 
 export interface Problem {
@@ -18,6 +19,10 @@ const ajv = new Ajv2020({ allErrors: true, strict: true, formats: { uri: true } 
 ajv.addSchema(schema);
 const ID = "process.schema.json";
 const validateProcess = ajv.getSchema(ID) as ValidateFunction;
+const validateFact = {
+  constant: ajv.getSchema(`${ID}#/$defs/constant`) as ValidateFunction,
+  table: ajv.getSchema(`${ID}#/$defs/table`) as ValidateFunction,
+};
 const validateBlock = Object.fromEntries(
   BLOCK_TYPES.map((t) => [t, ajv.getSchema(`${ID}#/$defs/${t}`) as ValidateFunction]),
 ) as Record<BlockType, ValidateFunction>;
@@ -92,7 +97,7 @@ export function check(value: unknown): Problem[] {
   // The process itself. Errors inside blocks are left to the per-block check below.
   if (!validateProcess(value)) {
     for (const e of validateProcess.errors ?? []) {
-      if (/^\/blocks\/\d+/.test(e.instancePath)) continue;
+      if (/^\/(blocks|facts)\/\d+/.test(e.instancePath)) continue;
       problems.push(say(e, "a process"));
     }
   }
@@ -228,6 +233,9 @@ export function check(value: unknown): Problem[] {
     }
   });
 
+  checkFacts(value, problems);
+  checkFormulas(value, problems);
+
   // An AI step only sees answers that exist.
   blocks.forEach((b, i) => {
     if (!isObj(b) || b.type !== "ai_step") return;
@@ -258,4 +266,97 @@ export function check(value: unknown): Problem[] {
   }
 
   return problems;
+}
+
+// Facts: each one well formed, named apart from every answer, and every table complete.
+function checkFacts(value: Obj, problems: Problem[]) {
+  const error = (message: string, path: Path) => problems.push({ message, path, level: "error" });
+  const answers = answersOf(value);
+  const seen = new Set<string>();
+  list(value.facts).forEach((f, i) => {
+    const at: Path = ["facts", i];
+    if (!isObj(f)) return error("A fact is an object: a constant or a table", at);
+    const table = f.keys !== undefined || f.rows !== undefined;
+    const validate = table ? validateFact.table : validateFact.constant;
+    if (!validate(f)) {
+      for (const e of validate.errors ?? []) {
+        const p = say(e, table ? "a table" : "a constant");
+        problems.push({ ...p, path: [...at, ...p.path] });
+      }
+    }
+    const name = str(f.name);
+    if (name !== undefined) {
+      if (!NAME.test(name)) error("Names are lowercase letters, digits and underscores, like max_hours", [...at, "name"]);
+      if (seen.has(name)) error(`Another fact is already named "${name}"`, [...at, "name"]);
+      if (answers.has(name)) error(`"${name}" is already an answer's name`, [...at, "name"]);
+      seen.add(name);
+    }
+    if (!table || !Array.isArray(f.keys) || !Array.isArray(f.rows)) return;
+
+    // Keys are pick-one answers, so every combination can be listed.
+    const domains: (string[] | undefined)[] = f.keys.map((k, j) => {
+      const answer = typeof k === "string" ? answers.get(k) : undefined;
+      if (!answer) error(`"${String(k)}" isn't an answer`, [...at, "keys", j]);
+      else if (!answer.options) error(`"${k}" isn't a question or a choice, so its values can't be listed`, [...at, "keys", j]);
+      // A choice with no options is reported on the choice itself, not again on every row.
+      return answer?.options?.length ? answer.options : undefined;
+    });
+    const rows = new Set<string>();
+    const kinds = new Set<string>();
+    f.rows.forEach((r, j) => {
+      if (!isObj(r) || !Array.isArray(r.match)) return;
+      kinds.add(typeof r.value);
+      const rp: Path = [...at, "rows", j, "match"];
+      if (r.match.length !== (f.keys as unknown[]).length) {
+        return error(`Needs ${(f.keys as unknown[]).length} values, one per key`, rp);
+      }
+      r.match.forEach((v, k) => {
+        const domain = domains[k];
+        if (domain && typeof v === "string" && !domain.includes(v)) {
+          error(`"${v}" isn't one of ${String((f.keys as unknown[])[k])}'s values: ${domain.join(", ")}`, [...rp, k]);
+        }
+      });
+      const key = JSON.stringify(r.match);
+      if (rows.has(key)) error("Another row already matches these values", rp);
+      rows.add(key);
+    });
+    if (kinds.size > 1) error("A table's values are all numbers or all text", [...at, "rows"]);
+    if (domains.every((d) => d)) {
+      const combos = domains.reduce<string[][]>((acc, d) => acc.flatMap((c) => d!.map((v) => [...c, v])), [[]]);
+      for (const c of combos) {
+        if (!rows.has(JSON.stringify(c))) error(`No row for ${c.join(", ")}`, [...at, "rows"]);
+      }
+    }
+  });
+}
+
+// Every condition parses, uses only answers and facts that exist, and comes out true or false.
+// Every {{name}} in text is an answer or a fact.
+function checkFormulas(value: Obj, problems: Problem[]) {
+  const env = environment(value);
+  const known = new Set([...answersOf(value).keys(), ...list(value.facts).map((f) => (isObj(f) ? str(f.name) : undefined))]);
+  const templates = (text: unknown, path: Path) => {
+    if (typeof text !== "string") return;
+    for (const m of text.matchAll(TEMPLATE)) {
+      if (!known.has(m[1])) problems.push({ message: `{{${m[1]}}} isn't an answer or a fact`, path, level: "error" });
+    }
+  };
+  list(value.blocks).forEach((b, i) => {
+    if (!isObj(b)) return;
+    const at: Path = ["blocks", i];
+    templates(b.text, [...at, "text"]);
+    templates(b.help, [...at, "help"]);
+    list(b.rows).forEach((r, j) => {
+      if (isObj(r)) for (const k of ["who", "what"]) templates(r[k], [...at, "rows", j, k]);
+    });
+    list(b.map).forEach((m, j) => {
+      if (isObj(m)) templates(m.value, [...at, "map", j, "value"]);
+    });
+    list(b.arrows).forEach((a, j) => {
+      const when = isObj(a) ? str(a.when) : undefined;
+      if (when === undefined) return;
+      const problem = problemWith(env, when);
+      if (problem) problems.push({ message: `Formula: ${problem}`, path: [...at, "arrows", j, "when"], level: "error" });
+    });
+  });
 }

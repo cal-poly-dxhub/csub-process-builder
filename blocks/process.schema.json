@@ -8,6 +8,11 @@
     "id": { "type": "string", "description": "Unique id of the process, lowercase with dashes, like student-hire." },
     "title": { "type": "string", "description": "The process name, drawn in the oval at the top of the diagram." },
     "start": { "type": "string", "description": "The id of the first block." },
+    "facts": {
+      "type": "array",
+      "description": "Values the process carries: limits, caps, rates. Formulas and {{text}} read them like answers. The same for every run; the person can't change them.",
+      "items": { "anyOf": [{ "$ref": "#/$defs/constant" }, { "$ref": "#/$defs/table" }] }
+    },
     "blocks": {
       "type": "array",
       "description": "Every block in the process. Their order is the order the diagram tries to keep down the main path.",
@@ -28,6 +33,45 @@
   "required": ["id", "title", "start", "blocks"],
   "additionalProperties": false,
   "$defs": {
+    "fact_name": { "type": "string", "description": "Lowercase with underscores, like max_hours. Not the name of any answer." },
+    "fact_value": { "anyOf": [{ "type": "number" }, { "type": "string" }], "description": "A number or a piece of text." },
+    "constant": {
+      "type": "object",
+      "description": "One value, like max_hours: 20. Formulas say max_hours.",
+      "properties": {
+        "name": { "$ref": "#/$defs/fact_name" },
+        "value": { "$ref": "#/$defs/fact_value" }
+      },
+      "required": ["name", "value"],
+      "additionalProperties": false
+    },
+    "table": {
+      "type": "object",
+      "description": "A value for each combination of answers, like the cap for each fund and meal. Formulas say cap[funding][meal].",
+      "properties": {
+        "name": { "$ref": "#/$defs/fact_name" },
+        "keys": {
+          "type": "array",
+          "description": "The answers it's looked up by, in order. Each is a question or a choice field.",
+          "items": { "type": "string" }
+        },
+        "rows": {
+          "type": "array",
+          "description": "One row for every combination of the keys' values.",
+          "items": {
+            "type": "object",
+            "properties": {
+              "match": { "type": "array", "description": "One value per key, in the same order.", "items": { "type": "string" } },
+              "value": { "$ref": "#/$defs/fact_value" }
+            },
+            "required": ["match", "value"],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": ["name", "keys", "rows"],
+      "additionalProperties": false
+    },
     "id": { "type": "string", "description": "Unique within the process, lowercase with underscores, like form_105. Arrows point at it. For a question it is also the name its answer is saved under." },
     "title": { "type": "string", "description": "Short name for the diagram only. The box shows it as \"Type: Title\". The person never sees it." },
     "text": { "type": "string", "description": "What the person reads. May include {{name}} to show an earlier answer." },

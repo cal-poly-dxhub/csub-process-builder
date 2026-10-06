@@ -8,6 +8,16 @@ const sample = () => ({
   id: "sample",
   title: "Every block once",
   start: "funding",
+  facts: [
+    { name: "max_people", value: 40 },
+    {
+      name: "cap", keys: ["funding", "meal"],
+      rows: [
+        { match: ["state", "lunch"], value: 20 }, { match: ["state", "dinner"], value: 35 },
+        { match: ["grant", "lunch"], value: 25 }, { match: ["grant", "dinner"], value: 45 },
+      ],
+    },
+  ] as Record<string, unknown>[],
   blocks: [
     {
       id: "funding", type: "question", title: "Funding", text: "How is it paid for?", help: "Ask your analyst.",
@@ -22,7 +32,7 @@ const sample = () => ({
         { name: "headcount", label: "People", type: "number" },
         { name: "total", label: "Total", type: "number", required: true },
       ],
-      arrows: [{ to: "exception", when: "total / headcount > 40", label: "over the cap" }, { to: "fill" }],
+      arrows: [{ to: "exception", when: "total / headcount > cap[funding][meal]", label: "over the cap" }, { to: "fill" }],
     },
     { id: "exception", type: "info", title: "Exception needed", text: "Over the cap.", arrows: [{ to: "fill" }] },
     {
@@ -103,7 +113,12 @@ describe("rules the schema can't express", () => {
 
   test("a choice needs two options; other fields have none", () => {
     const fields = (p: Sample) => blocks(p)[3].fields as Record<string, unknown>[];
-    expect(broken((p) => (fields(p)[0].options as unknown[]).pop())).toEqual(["A choice needs two or more options @ blocks.3.fields.0.options"]);
+    // The cap table's dinner rows go wrong too, since dinner is no longer a meal.
+    expect(broken((p) => (fields(p)[0].options as unknown[]).pop())).toEqual([
+      "A choice needs two or more options @ blocks.3.fields.0.options",
+      '"dinner" isn\'t one of meal\'s values: lunch @ facts.1.rows.1.match.1',
+      '"dinner" isn\'t one of meal\'s values: lunch @ facts.1.rows.3.match.1',
+    ]);
     expect(broken((p) => delete fields(p)[0].options)).toEqual(["A choice needs two or more options @ blocks.3.fields.0"]);
     expect(broken((p) => (fields(p)[1].options = [{ label: "A", value: "a" }]))).toEqual(["Only a choice field has options @ blocks.3.fields.1.options"]);
   });
@@ -146,6 +161,41 @@ describe("rules the schema can't express", () => {
       '"url" isn\'t part of a file block @ blocks.7.url',
     ]);
     expect(broken((p) => (blocks(p)[8].file = "policy.pdf"))).toEqual(['"file" isn\'t part of a link block @ blocks.8.file']);
+  });
+
+  test("facts: named apart from answers, tables keyed by pick-one answers and complete", () => {
+    const facts = (p: Sample) => p.facts as Record<string, unknown>[];
+    const rows = (p: Sample) => facts(p)[1].rows as { match: string[] }[];
+    expect(broken((p) => (facts(p)[0].name = "total"))).toEqual(['"total" is already an answer\'s name @ facts.0.name']);
+    // The second "cap" is the duplicate, and the formula now sees the first: a number, which can't be looked up by meal.
+    expect(broken((p) => (facts(p)[0].name = "cap"))).toEqual([
+      'Another fact is already named "cap" @ facts.1.name',
+      "Formula: Cannot index type 'double' @ blocks.3.arrows.0.when",
+    ]);
+    expect(broken((p) => rows(p).pop())).toEqual(["No row for grant, dinner @ facts.1.rows"]);
+    expect(broken((p) => (rows(p)[0].match[1] = "brunch"))).toEqual([
+      '"brunch" isn\'t one of meal\'s values: lunch, dinner @ facts.1.rows.0.match.1',
+      "No row for state, lunch @ facts.1.rows",
+    ]);
+    expect(broken((p) => (rows(p)[0].match = ["state"]))).toEqual(["Needs 2 values, one per key @ facts.1.rows.0.match", "No row for state, lunch @ facts.1.rows"]);
+    expect(broken((p) => (rows(p)[1].match = ["state", "lunch"]))).toEqual(["Another row already matches these values @ facts.1.rows.1.match", "No row for state, dinner @ facts.1.rows"]);
+    expect(broken((p) => ((facts(p)[1].keys as string[])[1] = "total"))).toContain('"total" isn\'t a question or a choice, so its values can\'t be listed @ facts.1.keys.1');
+    expect(broken((p) => ((facts(p)[1].keys as string[])[0] = "fund"))).toContain('"fund" isn\'t an answer @ facts.1.keys.0');
+    expect(broken((p) => (facts(p)[0].unit = "people"))).toEqual(['"unit" isn\'t part of a constant @ facts.0.unit']);
+  });
+
+  test("formulas: known names, right types, true or false", () => {
+    const when = (p: Sample, f: string) => ((blocks(p)[3].arrows as Record<string, unknown>[])[0].when = f);
+    expect(broken((p) => when(p, "totl / headcount > 40"))).toEqual(["Formula: Unknown variable: totl @ blocks.3.arrows.0.when"]);
+    expect(broken((p) => when(p, "total > 40 &&"))).toEqual(["Formula: Unexpected token: EOF @ blocks.3.arrows.0.when"]);
+    expect(broken((p) => when(p, "meal > 3"))).toEqual(["Formula: no such overload: string > int @ blocks.3.arrows.0.when"]);
+    expect(broken((p) => when(p, "total / headcount"))).toEqual(["Formula: A condition comes out true or false, not double @ blocks.3.arrows.0.when"]);
+    expect(broken((p) => when(p, "headcount > max_people && total / 7 > 2"))).toEqual([]);
+  });
+
+  test("every {{name}} in text is an answer or a fact", () => {
+    expect(broken((p) => ((blocks(p)[5].map as { value: string }[])[0].value = "{{totl}}"))).toEqual(["{{totl}} isn't an answer or a fact @ blocks.5.map.0.value"]);
+    expect(broken((p) => (blocks(p)[4].text = "Over the {{cap}} for {{meal}}, {{max_people}} max."))).toEqual([]);
   });
 
   test("blocks nothing leads to are a warning", () => {
