@@ -24,12 +24,23 @@ export function thinkingFor(id: string, thinking: "on" | "off"): Anthropic.Think
   return { type: "disabled" };
 }
 
+// The older models on Bedrock (Sonnet 4.6, Opus 4.6 and before) take no top-level cache_control, so
+// the conversation's last block is marked instead, on a copy: the history itself never changes.
+const OLDER = /claude-(sonnet-4|opus-4-[0-6]|haiku-4)/;
+function markLast(messages: Anthropic.MessageParam[]): Anthropic.MessageParam[] {
+  const last = messages[messages.length - 1];
+  const content: Anthropic.ContentBlockParam[] = typeof last.content === "string" ? [{ type: "text", text: last.content }] : [...last.content];
+  content[content.length - 1] = { ...content[content.length - 1], cache_control: { type: "ephemeral" } } as Anthropic.ContentBlockParam;
+  return [...messages.slice(0, -1), { ...last, content }];
+}
+
 // Bedrock's InvokeModel API, with the US cross-region profile, through the AWS login.
 export function bedrockModel(options: Options): Model {
   useProfile(options);
   const client = new AnthropicBedrock({ awsRegion: options.region });
   const name = modelName(options.model);
   const thinking = thinkingFor(options.model, options.thinking);
+  const older = OLDER.test(options.model);
   return {
     name: options.thinking === "off" ? `${name}, thinking off` : name,
     price: PRICES[name] ?? PRICES["Claude Opus 5"],
@@ -39,8 +50,8 @@ export function bedrockModel(options: Options): Model {
           model: options.model,
           max_tokens: 64000,
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
-          cache_control: { type: "ephemeral" }, // and the conversation so far, each round
-          messages,
+          // And the conversation so far, each round.
+          ...(older ? { messages: markLast(messages) } : { cache_control: { type: "ephemeral" }, messages }),
           tools,
           ...(thinking && { thinking }),
           output_config: { effort: "high" },
