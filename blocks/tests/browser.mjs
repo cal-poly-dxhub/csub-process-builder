@@ -214,7 +214,7 @@ try {
     return btoa(s);
   });
   const form = (await PDFDocument.load(Buffer.from(pdf, "base64"))).getForm();
-  const got = Object.fromEntries(form.getFields().map((f) => [f.getName(), f.getText()]));
+  const got = Object.fromEntries(form.getFields().map((f) => [f.getName(), f.getText ? f.getText() : f.getSelected()]));
   check("run: the filled PDF has the answers", got.fund === "state" && got.meal === "dinner" && got.headcount === "10" && got.total === "500" && got.purpose === "Dinner for the visiting review panel.", JSON.stringify(got));
   check("run: seven notebook lines", (await lines()).length === 7, (await lines()).join(" | "));
   await page.screenshot({ path: path.join(OUT, "6-run-done.png") });

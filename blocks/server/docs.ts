@@ -4,8 +4,18 @@
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
-import { PDFDocument } from "pdf-lib";
-import type { Doc } from "../src/sources.ts";
+import { PDFCheckBox, PDFDocument, PDFDropdown, PDFOptionList, PDFRadioGroup, PDFSignature, PDFTextField, type PDFField } from "pdf-lib";
+import type { Doc, PdfField } from "../src/sources.ts";
+
+function describeField(f: PDFField): PdfField {
+  const name = f.getName();
+  if (f instanceof PDFTextField) return { name, type: "text" };
+  if (f instanceof PDFCheckBox) return { name, type: "checkbox" };
+  if (f instanceof PDFRadioGroup) return { name, type: "radio", options: f.getOptions() };
+  if (f instanceof PDFDropdown || f instanceof PDFOptionList) return { name, type: "dropdown", options: f.getOptions() };
+  if (f instanceof PDFSignature) return { name, type: "signature" };
+  return { name, type: "other" };
+}
 
 const TYPES: Record<string, string> = { ".pdf": "application/pdf", ".txt": "text/plain", ".md": "text/markdown" };
 export const MAX_BYTES = 20 * 1024 * 1024;
@@ -43,11 +53,11 @@ export class DocStore {
   private async describe(file: string, name: string): Promise<Doc> {
     const bytes = await fs.readFile(file);
     const type = DocStore.typeOf(name) ?? "application/octet-stream";
-    let fields: string[] | null = null;
+    let fields: PdfField[] | null = null;
     if (type === "application/pdf") {
       try {
-        const names = (await PDFDocument.load(bytes, { ignoreEncryption: true })).getForm().getFields().map((f) => f.getName());
-        fields = names.length ? names : null;
+        const all = (await PDFDocument.load(bytes, { ignoreEncryption: true })).getForm().getFields().map(describeField);
+        fields = all.length ? all : null;
       } catch {
         fields = null;
       }

@@ -9,7 +9,13 @@ import type { Doc } from "../src/sources.ts";
 
 const text = fs.readFileSync(path.join(__dirname, "../examples/hospitality.json"), "utf8");
 const pdf = fs.readFileSync(path.join(__dirname, "../examples/files/hospitality-request.pdf"));
-const doc: Doc = { name: "hospitality-request.pdf", size: pdf.length, type: "application/pdf", sha256: "x", fields: ["fund", "meal", "headcount", "total", "purpose"] };
+const doc: Doc = { name: "hospitality-request.pdf", size: pdf.length, type: "application/pdf", sha256: "x", fields: [
+  { name: "fund", type: "radio", options: ["state", "foundation"] },
+  { name: "meal", type: "radio", options: ["breakfast", "lunch", "dinner", "reception"] },
+  { name: "headcount", type: "text" },
+  { name: "total", type: "text" },
+  { name: "purpose", type: "text" },
+] };
 const input = (over: Partial<Input> = {}): Input => ({ id: "hospitality", json: text, request: "Draft this process from its documents.", docs: [{ doc, bytes: pdf }], ...over });
 
 async function all(model: Model, i = input()): Promise<Event[]> {
@@ -44,7 +50,9 @@ describe("the AI's three things", () => {
     const blocks = m.content as Anthropic.ContentBlockParam[];
     expect(blocks[0]).toMatchObject({ type: "document", title: "hospitality-request.pdf", source: { type: "base64", media_type: "application/pdf" }, cache_control: { type: "ephemeral" } });
     const t = (blocks[1] as { text: string }).text;
-    expect(t).toContain("hospitality-request.pdf: a PDF with fillable fields: fund, meal, headcount, total, purpose");
+    expect(t).toContain(
+      'hospitality-request.pdf: a PDF with form fields:\n  text: "headcount", "total", "purpose"\n  radio "fund": "state" | "foundation"\n  radio "meal": "breakfast" | "lunch" | "dinner" | "reception"',
+    );
     expect(t).toContain('"id": "hospitality"');
     expect(t).toContain("Its problems now:\nNone.");
     expect(t).toContain("The request: Draft this process from its documents.");

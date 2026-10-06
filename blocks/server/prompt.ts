@@ -62,7 +62,7 @@ Blocks. Every block has an id (lowercase_with_underscores), a type, and a short 
   - card: who does what, in order, like a signing order. rows: [{who, what}]; yours: how many rows, from the top, are the person's own part.
   - file: one of the process's documents to download, like a blank form or a guide. file is its exact name.
   - link: somewhere else to open, like a web form or a system screen. url is a full https address found in the documents.
-  - fill_form: fills one of the process's fillable PDFs from the answers. map: [{field, value}], where field is one of that PDF's field names listed in the first message, exactly, and value is usually "{{answer_name}}".
+  - fill_form: fills one of the process's fillable PDFs from the answers. map: [{field, value}], where field is one of that PDF's fields listed in the first message, exactly. A text field takes any text, usually "{{answer_name}}". A checkbox takes Yes or No. A radio button or dropdown takes exactly one of its listed options: a fixed one, or "{{answer_name}}" where every value that answer can have is one of the options (so give the question's or choice's values those exact options). Never map a signature field.
 - Do, the app does something:
   - ai_step: a model reads an upload or drafts text, and its result fills in the next step for the person to check. Exactly one arrow, pointing at a question or fields block whose fields it fills. inputs: the answer names it may see. Add one only where reading or drafting saves the person real time.
 

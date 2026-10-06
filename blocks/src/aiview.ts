@@ -1,7 +1,7 @@
 // The AI tab, left: the process's documents, what to ask, and what the AI did. Its edits land in
 // the editor as they happen, so the diagram and Run on the right follow along.
 
-import type { Doc } from "./sources.ts";
+import { fillable, type Doc } from "./sources.ts";
 import { el } from "./ui.ts";
 
 export interface Usage {
@@ -36,7 +36,8 @@ const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 102
 
 function describe(d: Doc): string {
   if (d.type !== "application/pdf") return "text";
-  return d.fields ? `PDF, ${d.fields.length} fillable fields` : "PDF";
+  const n = fillable(d).length;
+  return n ? `PDF, ${n} fillable fields` : "PDF";
 }
 
 export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {

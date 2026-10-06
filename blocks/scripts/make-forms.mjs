@@ -29,7 +29,12 @@ const FORMS = [
     file: "hospitality-request.pdf",
     title: "Hospitality request",
     sections: [
-      ["The event", [["fund", "Fund"], ["meal", "Meal"], ["headcount", "Number of people"], ["total", "Total cost"]]],
+      ["The event", [
+        ["fund", "Fund", { radio: ["state", "foundation"] }],
+        ["meal", "Meal", { radio: ["breakfast", "lunch", "dinner", "reception"] }],
+        ["headcount", "Number of people"],
+        ["total", "Total cost"],
+      ]],
       ["Business purpose", [["purpose", "Purpose", 70]]],
     ],
   },
@@ -55,8 +60,20 @@ for (const form of FORMS) {
   for (const [heading, inputs] of form.sections) {
     page.drawText(heading, { x: 50, y, size: 12, font: bold });
     y -= 26;
-    for (const [name, label, height = 22] of inputs) {
+    for (const [name, label, kind = 22] of inputs) {
       page.drawText(label, { x: 50, y: y + 6, size: 10, font: regular });
+      if (typeof kind === "object") {
+        // Radio buttons, one per option, each with its option as the label.
+        const group = fields.createRadioGroup(name);
+        kind.radio.forEach((option, i) => {
+          const x = 200 + i * 95;
+          group.addOptionToPage(option, page, { x, y: y + 2, width: 14, height: 14, borderColor: rgb(0.6, 0.6, 0.6) });
+          page.drawText(option, { x: x + 20, y: y + 5, size: 10, font: regular });
+        });
+        y -= 34;
+        continue;
+      }
+      const height = kind;
       const field = fields.createTextField(name);
       if (height > 22) field.enableMultiline();
       field.addToPage(page, { x: 200, y: y - (height - 22), width: 360, height, font: regular, borderColor: rgb(0.6, 0.6, 0.6) });

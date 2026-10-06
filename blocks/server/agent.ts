@@ -8,7 +8,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import { check, type Problem } from "../src/check.ts";
 import { read } from "../src/read.ts";
-import { sourceProblems, type Doc } from "../src/sources.ts";
+import { sourceProblems, type Doc, type PdfField } from "../src/sources.ts";
 import type { Path } from "../src/types.ts";
 import { SYSTEM } from "./prompt.ts";
 
@@ -125,10 +125,23 @@ export function problemsOf(json: string, docs: Doc[]): { lines: string[]; errors
 
 const listed = (lines: string[]) => (lines.length ? lines.map((l) => `- ${l}`).join("\n") : "None.");
 
+// A PDF's fields for the AI: text fields by name; checkboxes, radio buttons and dropdowns with
+// what they take; signatures to leave alone.
+function describeFields(fields: PdfField[]): string {
+  const of = (t: string) => fields.filter((f) => f.type === t);
+  const lines = [];
+  if (of("text").length) lines.push(`  text: ${of("text").map((f) => `"${f.name}"`).join(", ")}`);
+  for (const f of of("checkbox")) lines.push(`  checkbox "${f.name}": Yes or No`);
+  for (const f of [...of("radio"), ...of("dropdown")]) lines.push(`  ${f.type} "${f.name}": ${(f.options ?? []).map((o) => `"${o}"`).join(" | ")}`);
+  const leave = [...of("signature"), ...of("other")];
+  if (leave.length) lines.push(`  signatures and buttons, never filled: ${leave.map((f) => `"${f.name}"`).join(", ")}`);
+  return lines.join("\n");
+}
+
 function describeDocs(docs: Doc[]): string {
   if (!docs.length) return "None yet.";
   return docs
-    .map((d) => `- ${d.name}: ${d.type === "application/pdf" ? (d.fields ? `a PDF with fillable fields: ${d.fields.join(", ")}` : "a PDF with no fillable fields") : "a text document"}`)
+    .map((d) => `- ${d.name}: ${d.type === "application/pdf" ? (d.fields ? `a PDF with form fields:\n${describeFields(d.fields)}` : "a PDF with no form fields") : "a text document"}`)
     .join("\n");
 }
 
