@@ -1,7 +1,18 @@
 // The instructions the AI works from. Fixed text plus the schema, the same on every request, so
 // Bedrock can cache it.
 
+import hospitality from "../examples/hospitality.json" with { type: "json" };
+import studentHire from "../examples/student-hire.json" with { type: "json" };
 import schema from "../process.schema.json" with { type: "json" };
+
+// JSON on one line where it fits, the way the examples are written by hand.
+export function compact(value: unknown, indent = ""): string {
+  const flat = JSON.stringify(value);
+  if (value === null || typeof value !== "object" || indent.length + flat.length <= 100) return flat;
+  const inner = `${indent}  `;
+  if (Array.isArray(value)) return `[\n${value.map((x) => inner + compact(x, inner)).join(",\n")}\n${indent}]`;
+  return `{\n${Object.entries(value).map(([k, x]) => `${inner}${JSON.stringify(k)}: ${compact(x, inner)}`).join(",\n")}\n${indent}}`;
+}
 
 export const SYSTEM = `You build one administrative process for a guide that university staff use. A staff member, often doing this for the first time and between other work, opens the guide and it walks them through the process one step at a time.
 
@@ -62,6 +73,20 @@ Formulas are CEL. They read answers (a question's id, a field's name) and facts.
 Facts hold the numbers rules use: limits, caps, rates. A constant: {name, value}. A table looked up by answers: {name, keys, rows: [{match, value}]}; each key is a question or a choice field, and every combination of their values needs a row. Formulas say max_hours or cap[funding][meal]. Put numbers in facts, not in formulas.
 
 Writing: text is what the person reads: plain words, second person, short. help says where to find an answer. {{answer_name}} in text shows an earlier answer. description says in one or two sentences what the process covers and what it doesn't. examples are three to five things a staff member might type when they need this process.
+
+Two examples, written by hand. They are the standard to aim for in shape, size and level of detail. Their forms, signers, limits and amounts are made up for a demo: never copy their content, only how they are built.
+- One block per real step. Nothing the person doesn't need, and nothing said twice.
+- One fill_form per PDF. A second fill_form only for a different PDF, never a copy of the same one with a few rows changed.
+- Short titles. Text of a sentence or two. Help that says where to find the answer.
+- Signing orders as cards; limits and caps as facts; checks as conditional arrows with a short label, leading to a one-line info that says what to fix.
+- Size: student hire below is 14 blocks. A process with more rules in its documents needs more blocks, in proportion; not three times as many.
+- These examples are short on purpose. Where the documents list what to have ready, one short opening info is worth adding; where they don't, skip it.
+
+Example: student hire
+${compact(studentHire)}
+
+Example: hospitality
+${compact(hospitality)}
 
 The JSON Schema:
 ${JSON.stringify(schema)}`;
