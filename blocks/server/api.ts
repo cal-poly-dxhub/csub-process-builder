@@ -77,7 +77,19 @@ function explain(e: unknown): [number, string] {
   return [500, message];
 }
 
-export async function route(service: Service, req: IncomingMessage, res: ServerResponse): Promise<boolean> {
+// One line per AI event in the terminal running `npm run dev`, so a long run can be followed there.
+export type Log = (line: string) => void;
+function logEvent(log: Log, id: string, e: { type: string } & Record<string, unknown>) {
+  const at = `  AI ${id}:`;
+  if (e.type === "start") log(`${at} ${e.model} reading ${e.docs} documents`);
+  else if (e.type === "note") log(`${at} ${String(e.text).split("\n")[0].slice(0, 160)}`);
+  else if (e.type === "edit") log(`${at} ${e.tool}: ${e.errors} errors, ${(e.problems as string[]).length} problems`);
+  else if (e.type === "refused") log(`${at} edit refused: ${e.reason}`);
+  else if (e.type === "done") log(`${at} done${e.version ? `, saved v${e.version}` : ", nothing changed"}${e.stoppedEarly ? ` (stopped early: ${e.stoppedEarly})` : ""}; about $${(e.cost as number).toFixed(2)}`);
+  else if (e.type === "error") log(`${at} error: ${e.message}`);
+}
+
+export async function route(service: Service, req: IncomingMessage, res: ServerResponse, log: Log = () => {}): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://local");
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] !== "api") return false;
@@ -150,15 +162,20 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/x-ndjson");
     res.setHeader("Cache-Control", "no-cache");
-    const write = (e: unknown) => res.write(`${JSON.stringify(e)}\n`);
+    const write = (e: { type: string } & Record<string, unknown>) => {
+      logEvent(log, id, e);
+      res.write(`${JSON.stringify(e)}\n`);
+    };
     const stop = new AbortController();
     res.on("close", () => {
-      if (!res.writableEnded) stop.abort();
+      if (res.writableEnded) return;
+      log(`  AI ${id}: the page went away, stopping`);
+      stop.abort();
     });
     try {
       for await (const e of edit(service.newModel(), { id, json, request, docs: withBytes }, stop.signal)) {
         if (e.type !== "done" || !e.changed) {
-          write(e);
+          write(e as { type: string } & Record<string, unknown>);
           continue;
         }
         const note = `AI: ${request.length > 70 ? `${request.slice(0, 70)}...` : request}${e.stoppedEarly ? " (stopped early)" : ""}`;
@@ -213,7 +230,7 @@ export function api(): Plugin {
         if (!req.url?.startsWith("/api/")) return next();
         (async () => {
           try {
-            const handled = await route(await ready!, req, res);
+            const handled = await route(await ready!, req, res, (line) => server.config.logger.info(line, { timestamp: true }));
             if (!handled) next();
           } catch (e) {
             const [status, message] = explain(e);
