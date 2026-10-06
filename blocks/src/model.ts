@@ -1,0 +1,163 @@
+// Step 3: blocks to boxes and arrows. The one place that says what each block looks like.
+// Pure data: knows nothing about layout or drawing. Draws whatever it can of a broken process.
+
+import type { Problem } from "./check";
+import { BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types";
+
+export type Kind = "start" | "question" | "fields" | "show" | "fill" | "ai" | "unknown" | "missing";
+
+export interface DNode {
+  id: string;
+  kind: Kind;
+  text: string;
+  block?: number; // place in the blocks list
+  end?: boolean;
+  faded?: boolean; // nothing leads here
+  error?: boolean;
+}
+
+export interface DEdge {
+  id: string;
+  from: string;
+  to: string;
+  label?: string;
+  formula?: string;
+  error?: boolean; // points nowhere, or breaks an arrow rule
+  path: Path; // where the arrow or option sits in the JSON
+}
+
+export interface Diagram {
+  nodes: DNode[];
+  edges: DEdge[];
+}
+
+const KIND: Record<BlockType, Kind> = {
+  question: "question",
+  fields: "fields",
+  info: "show",
+  card: "show",
+  blank_form: "show",
+  fill_form: "fill",
+  ai_step: "ai",
+};
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => typeof x === "object" && x !== null && !Array.isArray(x);
+const list = (x: unknown): unknown[] => (Array.isArray(x) ? x : []);
+const str = (x: unknown): string | undefined => (typeof x === "string" ? x : undefined);
+
+// ["A", "B", "C"] -> "A, B or C"
+function either(labels: string[]): string {
+  return labels.length < 2 ? labels.join("") : `${labels.slice(0, -1).join(", ")} or ${labels[labels.length - 1]}`;
+}
+
+const startsWith = (path: Path, prefix: Path) => prefix.every((p, i) => path[i] === p);
+
+export function toDiagram(value: unknown, problems: Problem[]): Diagram {
+  const nodes: DNode[] = [];
+  const edges: DEdge[] = [];
+  if (!isObj(value)) return { nodes, edges };
+
+  const errors = problems.filter((p) => p.level === "error");
+  // A problem on a block's own fields marks its box; one inside an arrow or option marks that arrow.
+  const boxError = (i: number) =>
+    errors.some((p) => startsWith(p.path, ["blocks", i]) && p.path[2] !== "arrows" && p.path[2] !== "options");
+  const arrowError = (path: Path) => errors.some((p) => startsWith(p.path, path));
+
+  const blocks = list(value.blocks);
+  const nodeOf = new Map<string, string>(); // block id -> node id; the first block wins a duplicate id
+  blocks.forEach((b, i) => {
+    const id = isObj(b) ? str(b.id) : undefined;
+    if (id !== undefined && !nodeOf.has(id)) nodeOf.set(id, `b${i}`);
+  });
+
+  // Arrows to an id that doesn't exist end at a red box saying so.
+  const target = (to: string): string => {
+    const found = nodeOf.get(to);
+    if (found) return found;
+    const ghost = `missing:${to}`;
+    if (!nodes.some((n) => n.id === ghost)) nodes.push({ id: ghost, kind: "missing", text: `Missing: ${to}`, error: true });
+    return ghost;
+  };
+
+  nodes.push({ id: "start", kind: "start", text: str(value.title) ?? "Untitled process" });
+  const start = str(value.start);
+  if (start !== undefined) edges.push({ id: "start->", from: "start", to: target(start), path: ["start"], error: arrowError(["start"]) });
+
+  blocks.forEach((b, i) => {
+    const node = `b${i}`;
+    if (!isObj(b)) {
+      nodes.push({ id: node, kind: "unknown", text: "Not a block", block: i, error: true });
+      return;
+    }
+    const type = str(b.type);
+    const known = type !== undefined && BLOCK_TYPES.includes(type as BlockType);
+    const name = known ? TYPE_NAME[type as BlockType] : type ?? "No type";
+    const title = str(b.title) ?? str(b.id) ?? "(no title)";
+    const faded = problems.some((p) => p.level === "warning" && p.path.length === 2 && p.path[1] === i);
+
+    if (type === "question") {
+      // Options that go to the same block share one arrow: "State funds or Foundation".
+      const groups = new Map<string, { labels: string[]; first: number; paths: Path[] }>();
+      list(b.options).forEach((o, j) => {
+        const to = isObj(o) ? str(o.to) : undefined;
+        if (to === undefined) return;
+        const g = groups.get(to) ?? { labels: [], first: j, paths: [] };
+        g.labels.push(str((o as Obj).label) ?? "(no label)");
+        g.paths.push(["blocks", i, "options", j]);
+        groups.set(to, g);
+      });
+      for (const [to, g] of groups) {
+        edges.push({
+          id: `${node}:o${g.first}`,
+          from: node,
+          to: target(to),
+          label: either(g.labels),
+          path: g.paths[0],
+          error: g.paths.some(arrowError),
+        });
+      }
+    } else {
+      const arrows = list(b.arrows);
+      arrows.forEach((a, j) => {
+        const to = isObj(a) ? str(a.to) : undefined;
+        if (to === undefined) return;
+        const path: Path = ["blocks", i, "arrows", j];
+        const when = str((a as Obj).when);
+        const label = str((a as Obj).label);
+        const only = arrows.length === 1 && when === undefined && label === undefined;
+        const otherwise = j === arrows.length - 1 && when === undefined && label === undefined;
+        edges.push({
+          id: `${node}:a${j}`,
+          from: node,
+          to: target(to),
+          label: only ? undefined : otherwise ? "otherwise" : label ?? "(no label)",
+          formula: when,
+          path,
+          error: arrowError(path),
+        });
+      });
+    }
+
+    const end = type !== "question" && list(b.arrows).length === 0;
+    nodes.push({
+      id: node,
+      kind: known ? KIND[type as BlockType] : "unknown",
+      text: `${name}: ${title}`,
+      block: i,
+      end,
+      faded,
+      error: !known || boxError(i),
+    });
+  });
+
+  // Keep the blocks in their JSON order, ahead of any missing-target boxes, so the layout follows it.
+  nodes.sort((a, b) => rank(a) - rank(b));
+  return { nodes, edges };
+}
+
+function rank(n: DNode): number {
+  if (n.kind === "start") return -1;
+  if (n.kind === "missing") return 1e9;
+  return n.block ?? 0;
+}
