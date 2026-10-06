@@ -1,0 +1,118 @@
+import fs from "node:fs";
+import path from "node:path";
+import type Anthropic from "@anthropic-ai/sdk";
+import { describe, expect, test } from "vitest";
+import { costOf, edit, firstMessage, MAX_EDITS, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
+import { fakeModel } from "../server/model.ts";
+import { SYSTEM } from "../server/prompt.ts";
+import type { Doc } from "../src/sources.ts";
+
+const text = fs.readFileSync(path.join(__dirname, "../examples/hospitality.json"), "utf8");
+const pdf = fs.readFileSync(path.join(__dirname, "../examples/files/hospitality-request.pdf"));
+const doc: Doc = { name: "hospitality-request.pdf", size: pdf.length, type: "application/pdf", sha256: "x", fields: ["fund", "meal", "headcount", "total", "purpose"] };
+const input = (over: Partial<Input> = {}): Input => ({ id: "hospitality", json: text, request: "Draft this process from its documents.", docs: [{ doc, bytes: pdf }], ...over });
+
+async function all(model: Model, i = input()): Promise<Event[]> {
+  const out: Event[] = [];
+  for await (const e of edit(model, i)) out.push(e);
+  return out;
+}
+
+// A model that replies with these, in order, and records what it was sent.
+function scripted(replies: { content: unknown[]; stop?: string; details?: unknown }[]) {
+  const sent: Anthropic.MessageParam[][] = [];
+  const model: Model = {
+    async complete({ messages }) {
+      sent.push(structuredClone(messages));
+      const r = replies[Math.min(sent.length - 1, replies.length - 1)];
+      return {
+        id: "m", type: "message", role: "assistant", model: "x", content: r.content, stop_reason: r.stop ?? "tool_use", stop_sequence: null, stop_details: r.details ?? null,
+        usage: { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 500, cache_read_input_tokens: 2000 },
+      } as unknown as Anthropic.Message;
+    },
+  };
+  return { model, sent };
+}
+const use = (name: string, input: unknown, id = "t1") => ({ type: "tool_use", id, name, input });
+const say = (t: string) => ({ type: "text", text: t });
+
+describe("the AI's three things", () => {
+  test("the first message: every document, its fields, the page, its problems, the request", () => {
+    const m = firstMessage(input());
+    const blocks = m.content as Anthropic.ContentBlockParam[];
+    expect(blocks[0]).toMatchObject({ type: "document", title: "hospitality-request.pdf", source: { type: "base64", media_type: "application/pdf" }, cache_control: { type: "ephemeral" } });
+    const t = (blocks[1] as { text: string }).text;
+    expect(t).toContain("hospitality-request.pdf: a PDF with fillable fields: fund, meal, headcount, total, purpose");
+    expect(t).toContain('"id": "hospitality"');
+    expect(t).toContain("Its problems now:\nNone.");
+    expect(t).toContain("The request: Draft this process from its documents.");
+  });
+
+  test("problems name the block they're in", () => {
+    const broken = text.replace('{ "to": "receipt" }', '{ "to": "receit" }');
+    expect(broken).not.toBe(text);
+    expect(problemsOf(broken, [doc]).lines).toContain('error: blocks[2] (purchase).arrows[1].to: Goes to "receit", which isn\'t a block');
+    expect(problemsOf('{ "id": ', []).lines[0]).toMatch(/^error: the JSON doesn't parse at character \d+/);
+    expect(problemsOf(text, []).lines).toContain(
+      'error: blocks[9] (fill).file: The process has no document named "hospitality-request.pdf". Its documents: none yet',
+    );
+  });
+
+  test("the instructions carry the schema", () => {
+    expect(SYSTEM).toContain('"$id":"process.schema.json"');
+    expect(SYSTEM).toContain("Never copy personal details");
+  });
+});
+
+describe("the loop", () => {
+  test("the scripted fake: a draft with a mistake, the problem goes back, a fix, a summary", async () => {
+    const events = await all(fakeModel());
+    expect(events.map((e) => e.type)).toEqual(["start", "usage", "note", "edit", "usage", "edit", "usage", "done"]);
+    const [first, second] = events.filter((e): e is Extract<Event, { type: "edit" }> => e.type === "edit");
+    expect(first.errors).toBe(1);
+    expect(first.problems[0]).toContain('Goes to "nowhere"');
+    expect(second.errors).toBe(0);
+    const done = events.at(-1) as Extract<Event, { type: "done" }>;
+    expect(done).toMatchObject({ changed: true, summary: expect.stringContaining("Open questions:") });
+    expect(JSON.parse(done.json).title).toBe("Food for a department event (AI draft)");
+  });
+
+  test("an edit's problems go back to the model; refused edits say why", async () => {
+    const { model, sent } = scripted([
+      { content: [use("replace_in_json", { old: '"title": "Not there"', new: "x" }, "a")] },
+      { content: [use("replace_in_json", { old: '"type": "info"', new: '"type": "card"' }, "b")] },
+      { content: [use("replace_in_json", { old: '"title": "Done",', new: '"title": "All done",' }, "c")] },
+      { content: [say("Summary: renamed.\nOpen questions:\n- None")], stop: "end_turn" },
+    ]);
+    const events = await all(model);
+    expect(events.filter((e) => e.type === "refused").map((e) => (e as { reason: string }).reason)).toEqual([
+      "That text isn't on the page. Copy it exactly from the page, including spaces.",
+      "That text is on the page 3 times. Include more around it so it's there once.",
+    ]);
+    const lastResult = (sent[3].at(-1)!.content as Anthropic.ToolResultBlockParam[])[0];
+    expect(lastResult).toMatchObject({ tool_use_id: "c", content: "Applied. The page's problems now:\nNone." });
+    const done = events.at(-1) as Extract<Event, { type: "done" }>;
+    expect(JSON.parse(done.json).blocks.find((b: { id: string }) => b.id === "done").title).toBe("All done");
+  });
+
+  test("it stops after the edit limit", async () => {
+    const { model } = scripted([{ content: [use("replace_in_json", { old: '"Done"', new: '"Done"' })] }]);
+    const events = await all(model);
+    expect(events.filter((e) => e.type === "edit").length).toBe(MAX_EDITS);
+    expect((events.at(-1) as { stoppedEarly?: string }).stoppedEarly).toMatch(/kept going past/);
+  });
+
+  test("a refusal stops it and says so", async () => {
+    const { model } = scripted([{ content: [], stop: "refusal", details: { category: "cyber" } }]);
+    const done = (await all(model)).at(-1) as Extract<Event, { type: "done" }>;
+    expect(done).toMatchObject({ changed: false, stoppedEarly: "the model declined (cyber)" });
+  });
+
+  test("cost adds up every reply", async () => {
+    const { model } = scripted([{ content: [say("Summary: nothing to do.\nOpen questions:\n- None")], stop: "end_turn" }]);
+    const done = (await all(model)).at(-1) as Extract<Event, { type: "done" }>;
+    expect(done.usage).toEqual({ input: 1000, cacheWrite: 500, cacheRead: 2000, output: 100 });
+    expect(done.cost).toBeCloseTo(costOf(done.usage));
+    expect(done.cost).toBeCloseTo((1000 * 4 + 500 * 5 + 2000 * 0.2 + 100 * 20) / 1e6);
+  });
+});

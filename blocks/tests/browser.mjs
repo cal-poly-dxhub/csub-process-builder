@@ -284,6 +284,45 @@ try {
   const procs = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
   check("catalog: a new process", procs.includes("Travel claim") && (await page.$eval("#process", (s) => s.value)) === "travel-claim" && (await page.textContent("#status")) === "1 blocks", `${procs.join(" | ")}, ${await page.textContent("#status")}`);
 
+  // The AI tab: this process's documents, a run with the scripted model, the result saved as a draft.
+  await page.selectOption("#process", "hospitality");
+  await pause(800);
+  await page.click('.left-tab[data-left="ai"]');
+  await pause(200);
+  const docLines = () => page.$$eval(".docs li", (n) => n.map((x) => x.textContent));
+  check("ai: the process's documents, with their fields", (await docLines()).length === 1 && (await docLines())[0].startsWith("hospitality-request.pdf PDF, 5 fillable fields"), (await docLines()).join(" | "));
+  check("ai: the editor is hidden", await page.$eval("#editor", (e) => getComputedStyle(e).display === "none"));
+  const shown = async (sel) => page.$eval(sel, (e) => getComputedStyle(e).display !== "none");
+  check("ai: the right side keeps its tab", (await shown("#diagram")) && !(await shown("#run")) && !(await shown("#back")));
+  const notes = path.join(OUT, "notes.md");
+  fs.writeFileSync(notes, "# Notes\nMade up for the test.");
+  await page.setInputFiles('.ai input[type="file"]', notes);
+  await pause(600);
+  check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
+  const latestBefore = (await page.$$eval("#version option", (o) => o.map((x) => x.value)))[0];
+  await page.click('.ai button.primary:text-is("Run")');
+  await page.waitForSelector(".ai-log li.done", { timeout: 15000 });
+  await pause(800);
+  const log = await page.$$eval(".ai-log li", (n) => n.map((x) => x.textContent));
+  check("ai: it drafts, sees the error, fixes it", log.includes("Wrote the page: 1 error") && log.includes("Changed part of the page: no problems"), log.join(" | "));
+  check("ai: saved as a new draft version", log.at(-1) === `Saved as v${Number(latestBefore) + 1}, a draft`, log.at(-1));
+  check("ai: the summary and open questions", (await page.textContent(".ai-summary")).includes("Open questions:"));
+  check("ai: what it cost", /tokens in .* About \$\d+\.\d\d at list prices\./.test(await page.textContent(".ai p.small")), await page.textContent(".ai p.small"));
+  const newest = (await page.$$eval("#version option", (o) => o.map((x) => x.textContent)))[0];
+  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · draft · AI: Draft this process from its documents.`, newest);
+  // The title wraps onto two lines in the oval; SVG text joins them without a space.
+  const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
+  check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
+  check("ai: nothing unsaved after", (await page.textContent("#edited")) === "");
+  await page.click('.docs li:has-text("notes.md") button');
+  await pause(500);
+  check("ai: removing a document", (await docLines()).length === 1);
+  await page.selectOption("#process", "student-hire");
+  await pause(800);
+  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai h3")) === "Documents for Hire a student assistant");
+  await page.screenshot({ path: path.join(OUT, "8-ai.png") });
+  await page.click('.left-tab[data-left="json"]');
+
   check("no console or page errors", errors.length === 0, errors.join(" | "));
   await browser.close();
 } catch (e) {

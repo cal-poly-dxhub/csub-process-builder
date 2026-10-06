@@ -5,7 +5,9 @@
 
 import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
+import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
+import { renderAi, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
 import { api, type Status, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
 import { renderDetails } from "./details.ts";
@@ -70,6 +72,7 @@ let notebook: Line[] = [];
 let current: Run | null = null;
 const uploads = new Map<string, File>(); // the files people chose, by key; kept for this visit only
 
+const editable = new Compartment(); // off while the AI is editing
 const view = new EditorView({
   parent: $("#editor"),
   doc: "",
@@ -77,6 +80,7 @@ const view = new EditorView({
     basicSetup,
     json(),
     lintGutter(),
+    editable.of(EditorView.editable.of(true)),
     EditorView.lineWrapping, // long text wraps, so jumping to a selection never scrolls sideways
     EditorView.updateListener.of((u) => {
       if (u.docChanged) {
@@ -329,14 +333,140 @@ function setTab(next: string) {
   app.classList.toggle("tab-run", tab === "run");
   app.classList.toggle("tab-diagram", tab === "diagram");
   details.hidden = tab !== "run";
-  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-tab") === tab));
+  document.querySelectorAll(".tab[data-tab]").forEach((b) => b.classList.toggle("on", b.getAttribute("data-tab") === tab));
   if (tab === "diagram" && fitNext) {
     fit();
     fitNext = false;
   }
   highlightPath();
 }
-document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab")!)));
+document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab")!)));
+
+// The AI tab: this process's documents, a request, and what the AI did. Reset on a new process.
+
+let left = store.get("left") === "ai" ? "ai" : "json";
+const aiBox = $<HTMLElement>("#ai");
+let ai: AiState = { title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "" };
+let aiStop: AbortController | null = null;
+
+function setLeft(next: string) {
+  left = next;
+  store.set("left", left);
+  app.classList.toggle("left-ai", left === "ai");
+  app.classList.toggle("left-json", left === "json");
+  document.querySelectorAll(".left-tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-left") === left));
+  drawAi();
+}
+document.querySelectorAll(".left-tab").forEach((b) => b.addEventListener("click", () => setLeft(b.getAttribute("data-left")!)));
+
+function drawAi() {
+  renderAi(aiBox, { ...ai, title: loaded?.title ?? "", docs }, {
+    upload: async (files) => {
+      try {
+        for (const f of files) await api.upload(processId, f);
+      } catch (e) {
+        ai.log.push({ kind: "error", text: (e as Error).message });
+      }
+      docs = await api.docs(processId);
+      drawAi();
+      update();
+    },
+    remove: async (name) => {
+      await api.removeDoc(processId, name).catch(fail);
+      docs = await api.docs(processId);
+      drawAi();
+      update();
+    },
+    run: (request) => runAi(request),
+    stop: () => aiStop?.abort(),
+    docUrl: (d) => api.docUrl(processId, d),
+  });
+}
+
+// While the AI works, nothing else can change the page.
+function lock(on: boolean) {
+  view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
+  app.classList.toggle("locked", on);
+  for (const sel of ["#process", "#version", "#vstatus", "#new", "#save", "#discard"]) ($(sel) as HTMLButtonElement).disabled = on;
+  if (!on) showEdited();
+}
+
+async function runAi(request: string) {
+  if (!loaded || ai.running) return;
+  const id = processId;
+  ai = { ...ai, request: request.trim() || DEFAULT_REQUEST, running: true, log: [], summary: "", usage: undefined, cost: undefined };
+  aiStop = new AbortController();
+  lock(true);
+  drawAi();
+  let saved: number | undefined;
+  try {
+    const res = await fetch(`/api/processes/${encodeURIComponent(id)}/ai`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ json: view.state.doc.toString(), request: ai.request }),
+      signal: aiStop.signal,
+    });
+    if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `${res.status}`);
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buffered = "";
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffered += decoder.decode(value, { stream: true });
+      const lines = buffered.split("\n");
+      buffered = lines.pop() ?? "";
+      for (const line of lines) if (line.trim()) saved = onAiEvent(JSON.parse(line)) ?? saved;
+    }
+  } catch (e) {
+    const stopped = (e as Error).name === "AbortError";
+    ai.log.push({ kind: "error", text: stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message });
+  }
+  ai.running = false;
+  aiStop = null;
+  lock(false);
+  if (saved !== undefined && processId === id) await open(id, saved);
+  else if (edited() && loaded) edits.set(processId, loaded.version, view.state.doc.toString());
+  drawAi();
+}
+
+type AiEvent =
+  | { type: "start"; docs: number }
+  | { type: "note"; text: string }
+  | { type: "edit"; tool: string; json: string; problems: string[]; errors: number }
+  | { type: "refused"; tool: string; reason: string }
+  | { type: "usage"; usage: AiState["usage"]; cost: number }
+  | { type: "done"; changed: boolean; summary: string; stoppedEarly?: string; version?: number }
+  | { type: "error"; message: string };
+
+// One event from the AI. Returns the version it saved, if this is the end.
+function onAiEvent(e: AiEvent): number | undefined {
+  const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
+  if (e.type === "start") ai.log.push({ kind: "note", text: `Reading ${plural(e.docs, "document")}, the page and its problems...` });
+  if (e.type === "note") ai.log.push({ kind: "note", text: e.text });
+  if (e.type === "edit") {
+    setText(e.json);
+    const warnings = e.problems.length - e.errors;
+    const what = e.tool === "write_json" ? "Wrote the page" : "Changed part of the page";
+    const left = e.errors || warnings ? [e.errors && plural(e.errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(", ") : "no problems";
+    ai.log.push({ kind: "edit", text: `${what}: ${left}` });
+  }
+  if (e.type === "refused") ai.log.push({ kind: "refused", text: `An edit didn't apply: ${e.reason}` });
+  if (e.type === "usage") {
+    ai.usage = e.usage;
+    ai.cost = e.cost;
+  }
+  if (e.type === "error") ai.log.push({ kind: "error", text: e.message });
+  if (e.type === "done") {
+    ai.summary = e.summary;
+    if (e.stoppedEarly) ai.log.push({ kind: "error", text: `Stopped early: ${e.stoppedEarly}` });
+    ai.log.push({ kind: "done", text: e.version ? `Saved as v${e.version}, a draft` : "No changes to save" });
+    drawAi();
+    return e.version;
+  }
+  drawAi();
+  return undefined;
+}
 
 // The catalog: which process and version is open, saving, going back, status.
 
@@ -380,7 +510,10 @@ async function refreshProcesses(select = processId) {
 
 // Open a process at a version (its latest by default). An unsaved edit of that version comes back.
 async function open(id: string, version?: number) {
-  if (id !== processId) notebook = [];
+  if (id !== processId) {
+    notebook = [];
+    ai = { title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "" };
+  }
   processId = id;
   store.set("process", id);
   versions = await api.versions(id);
@@ -390,6 +523,7 @@ async function open(id: string, version?: number) {
   setText(edit && edit.version === loaded.version ? edit.text : loaded.json);
   fitNext = true;
   await refreshVersions();
+  drawAi();
   update();
 }
 
@@ -455,6 +589,7 @@ $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
 
 setTab(tab);
+setLeft(left);
 (async () => {
   try {
     const [where, list] = await Promise.all([api.status(), api.list()]);

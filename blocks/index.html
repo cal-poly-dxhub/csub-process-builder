@@ -21,14 +21,19 @@
         <span id="catalog-where" class="status" title="Where the catalog is"></span>
       </header>
       <header class="bar editbar">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab left-tab" data-left="json">JSON</button>
+          <button type="button" role="tab" class="tab left-tab" data-left="ai">AI</button>
+        </div>
         <button id="save" type="button" title="Save what's in the editor as a new version">Save</button>
         <button id="discard" type="button" title="Put back the version you opened">Discard changes</button>
         <span id="edited" class="edited"></span>
         <span id="status" class="status"></span>
       </header>
-      <div id="editor"></div>
-      <div id="problems" class="problems"></div>
-      <div id="details" class="details" hidden></div>
+      <div id="editor" class="for-json"></div>
+      <div id="problems" class="problems for-json"></div>
+      <div id="details" class="details for-json" hidden></div>
+      <div id="ai" class="ai for-ai"></div>
     </section>
     <section class="pane right">
       <header class="bar">

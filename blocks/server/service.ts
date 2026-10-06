@@ -4,8 +4,10 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import type { Model } from "./agent.ts";
 import { DocStore } from "./docs.ts";
 import { FileCatalog, TableCatalog, type Catalog } from "./catalog.ts";
+import { bedrockModel, fakeModel } from "./model.ts";
 
 export interface Options {
   root: string; // the blocks folder
@@ -37,6 +39,7 @@ export interface Service {
   catalog: Catalog;
   docs: DocStore;
   where: string; // where the catalog is, in words
+  newModel(): Model; // a fresh one per AI request
 }
 
 // The AWS SDKs (DynamoDB and Bedrock) read the profile from the environment.
@@ -54,7 +57,8 @@ export async function start(options: Options): Promise<Service> {
   const docs = new DocStore(path.join(options.data, "docs"));
   const catalog = options.offline ? new FileCatalog(path.join(options.data, "catalog.json")) : new TableCatalog(options.table, dynamo(options));
   const where = options.offline ? "a local file (offline)" : `DynamoDB table ${options.table} (${options.profile}, ${options.region})`;
-  const service = { options, catalog, docs, where };
+  const bedrock = options.fakeModel ? undefined : bedrockModel(options);
+  const service = { options, catalog, docs, where, newModel: () => bedrock ?? fakeModel() };
   await seed(service);
   return service;
 }

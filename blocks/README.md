@@ -8,6 +8,7 @@ aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-a
 npm run setup      # once: creates the catalog table if it isn't there
 npm run dev        # the demo at http://localhost:5173: JSON on the left; Diagram and Run tabs on the right
 BLOCKS_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
+BLOCKS_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
 npm test           # checker, model and layout
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
@@ -30,6 +31,10 @@ npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 | `server/api.ts` | The local server's API, inside `npm run dev`: the catalog and each process's documents |
 | `server/catalog.ts` | Every process, every version: the DynamoDB table, or a local file offline |
 | `server/docs.ts` | Each process's documents, kept together in `.data/docs/<process id>/` (not in git) |
+| `server/agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
+| `server/prompt.ts` | The instructions it works from, with the schema |
+| `server/model.ts` | Claude Opus 5.5 on Bedrock, or the scripted fake |
+| `src/aiview.ts` | The AI tab |
 | `examples/` | Student hire and hospitality, made up; seeded into an empty catalog |
 | `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
 
@@ -72,3 +77,12 @@ DynamoDB table `admin-assistant-processes`. The item holds the process JSON (tre
 description, example questions), its status (draft, live, paused), owner, a note on what saved it,
 and the names and fingerprints of the process's documents at that moment. Versions never change
 except for their status. Save makes a new version; going back is opening an old one and saving it.
+
+**The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
+process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the
+page's problems from the same checker the page uses. It changes the page with two tools,
+`write_json` (the whole page) and `replace_in_json` (one exact piece); every edit is checked, sent
+to the page, and its problems go back to it, for up to 10 edits. It ends with a summary and the
+open questions the documents don't settle, and the result is saved as a new draft version. Each
+request starts fresh. Claude Opus 5.5 on Bedrock (`us.` cross-region profile, csub-admin), effort
+high; the documents and instructions are cached between rounds.

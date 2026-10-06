@@ -3,6 +3,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
+import { edit } from "./agent.ts";
 import { STATUSES, type Status, type Version } from "./catalog.ts";
 import { DocStore } from "./docs.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
@@ -40,6 +41,8 @@ function send(res: ServerResponse, status: number, data: unknown) {
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify(data));
 }
+
+export const DEFAULT_REQUEST = "Draft this process from its documents.";
 
 // "Travel claim" -> "travel-claim"
 export function slug(name: string): string {
@@ -139,6 +142,41 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       await catalog.setStatus(id, version, status);
       return send(res, 200, { ok: true }), true;
     }
+  }
+
+  // /api/processes/:id/ai: the AI edits the page it's given. Events stream back one JSON line
+  // each; when it's done, a changed page is saved as a new draft version.
+  if (sub === "ai" && method === "POST") {
+    const all = await versions();
+    const input = await jsonBody(req);
+    const json = String(input.json ?? "");
+    const request = String(input.request ?? "").trim() || DEFAULT_REQUEST;
+    const list = await docs.list(id);
+    const withBytes = await Promise.all(list.map(async (doc) => ({ doc, bytes: await docs.read(id, doc.name) })));
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/x-ndjson");
+    res.setHeader("Cache-Control", "no-cache");
+    const write = (e: unknown) => res.write(`${JSON.stringify(e)}\n`);
+    const stop = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) stop.abort();
+    });
+    try {
+      for await (const e of edit(service.newModel(), { id, json, request, docs: withBytes }, stop.signal)) {
+        if (e.type !== "done" || !e.changed) {
+          write(e);
+          continue;
+        }
+        const note = `AI: ${request.length > 70 ? `${request.slice(0, 70)}...` : request}${e.stoppedEarly ? " (stopped early)" : ""}`;
+        const sources = list.map(({ name, size, sha256 }) => ({ name, size, sha256 }));
+        const saved = await catalog.save({ id, json: e.json, status: "draft", owner: all[0].owner, note, sources });
+        write({ ...e, version: saved.version });
+      }
+    } catch (err) {
+      write({ type: "error", message: explain(err)[1] });
+    }
+    res.end();
+    return true;
   }
 
   // /api/processes/:id/docs[/:name]

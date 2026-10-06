@@ -1,0 +1,210 @@
+// The AI: an editor of one process. It sees the process's documents, its JSON page and the page's
+// problems, and changes the page with two tools. Each request starts fresh from the current page;
+// nothing carries over between requests or processes.
+//
+// Every edit is checked with the same code the page uses, sent to the page so the diagram and Run
+// follow along, and its problems go back to the model, until it stops or runs out of edits.
+
+import type Anthropic from "@anthropic-ai/sdk";
+import { check, type Problem } from "../src/check.ts";
+import { read } from "../src/read.ts";
+import { sourceProblems, type Doc } from "../src/sources.ts";
+import type { Path } from "../src/types.ts";
+import { SYSTEM } from "./prompt.ts";
+
+export interface Model {
+  complete(request: { system: string; messages: Anthropic.MessageParam[]; tools: Anthropic.Tool[]; signal?: AbortSignal }): Promise<Anthropic.Message>;
+}
+
+export interface Usage {
+  input: number;
+  cacheWrite: number;
+  cacheRead: number;
+  output: number;
+}
+
+export type Event =
+  | { type: "start"; docs: number }
+  | { type: "note"; text: string } // what the model says between edits
+  | { type: "edit"; tool: string; json: string; problems: string[]; errors: number }
+  | { type: "refused"; tool: string; reason: string } // an edit that couldn't be applied
+  | { type: "usage"; usage: Usage; cost: number }
+  | { type: "done"; json: string; changed: boolean; summary: string; usage: Usage; cost: number; stoppedEarly?: string };
+
+export const MAX_EDITS = 10;
+const MAX_CALLS = MAX_EDITS + 4; // a few replies without edits, then it stops regardless
+
+// List prices for Claude Opus 5.5, per million tokens. Bedrock's may differ; shown as an estimate.
+const PRICE = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 };
+export const costOf = (u: Usage) => (u.input * PRICE.input + u.cacheWrite * PRICE.cacheWrite + u.cacheRead * PRICE.cacheRead + u.output * PRICE.output) / 1e6;
+
+export const TOOLS: Anthropic.Tool[] = [
+  {
+    name: "write_json",
+    description: "Replace the whole JSON page with this text. Returns the page's problems after the change.",
+    input_schema: {
+      type: "object",
+      properties: { json: { type: "string", description: "The complete process JSON." } },
+      required: ["json"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "replace_in_json",
+    description: "Replace one exact piece of the JSON page with new text. old must appear exactly once on the page. Returns the page's problems after the change.",
+    input_schema: {
+      type: "object",
+      properties: {
+        old: { type: "string", description: "Text on the page now, exactly, including spaces." },
+        new: { type: "string", description: "What replaces it." },
+      },
+      required: ["old", "new"],
+      additionalProperties: false,
+    },
+  },
+];
+
+// A place in the page in words: blocks[5] (event).arrows[0].when
+function where(path: Path, value: unknown): string {
+  let out = "";
+  let node: unknown = value;
+  for (const part of path) {
+    out += typeof part === "number" ? `[${part}]` : out ? `.${part}` : part;
+    node = node && typeof node === "object" ? (node as Record<string | number, unknown>)[part] : undefined;
+    if (typeof part === "number" && node && typeof node === "object" && typeof (node as { id?: unknown }).id === "string") {
+      out += ` (${(node as { id: string }).id})`;
+    }
+  }
+  return out || "the page";
+}
+
+// The page's problems, as the person sees them: broken JSON, the checker, the documents.
+export function problemsOf(json: string, docs: Doc[]): { lines: string[]; errors: number } {
+  const r = read(json);
+  if (r.syntax.length) {
+    return { lines: r.syntax.map((s) => `error: the JSON doesn't parse at character ${s.range.from}: ${s.message}`), errors: r.syntax.length };
+  }
+  const problems: Problem[] = [...check(r.value), ...sourceProblems(r.value, docs)];
+  return {
+    lines: problems.map((p) => `${p.level}: ${where(p.path, r.value)}: ${p.message}`),
+    errors: problems.filter((p) => p.level === "error").length,
+  };
+}
+
+const listed = (lines: string[]) => (lines.length ? lines.map((l) => `- ${l}`).join("\n") : "None.");
+
+function describeDocs(docs: Doc[]): string {
+  if (!docs.length) return "None yet.";
+  return docs
+    .map((d) => `- ${d.name}: ${d.type === "application/pdf" ? (d.fields ? `a PDF with fillable fields: ${d.fields.join(", ")}` : "a PDF with no fillable fields") : "a text document"}`)
+    .join("\n");
+}
+
+export interface Input {
+  id: string;
+  json: string;
+  request: string;
+  docs: { doc: Doc; bytes: Buffer }[];
+}
+
+// The first message: every document, then the page, its problems and the request.
+export function firstMessage(input: Input): Anthropic.MessageParam {
+  const content: Anthropic.ContentBlockParam[] = input.docs.map(({ doc, bytes }) =>
+    doc.type === "application/pdf"
+      ? { type: "document", title: doc.name, source: { type: "base64", media_type: "application/pdf", data: bytes.toString("base64") } }
+      : { type: "document", title: doc.name, source: { type: "text", media_type: "text/plain", data: bytes.toString("utf8") } },
+  );
+  // The documents don't change between edits, so they're cached after the first call.
+  if (content.length) (content[content.length - 1] as { cache_control?: unknown }).cache_control = { type: "ephemeral" };
+  const now = problemsOf(input.json, input.docs.map((d) => d.doc));
+  content.push({
+    type: "text",
+    text: [
+      `The process: ${input.id}`,
+      `Its documents:\n${describeDocs(input.docs.map((d) => d.doc))}`,
+      `The JSON page now:\n\`\`\`json\n${input.json}\n\`\`\``,
+      `Its problems now:\n${listed(now.lines)}`,
+      `The request: ${input.request}`,
+    ].join("\n\n"),
+  });
+  return { role: "user", content };
+}
+
+export async function* edit(model: Model, input: Input, signal?: AbortSignal): AsyncGenerator<Event> {
+  const docs = input.docs.map((d) => d.doc);
+  const messages: Anthropic.MessageParam[] = [firstMessage(input)];
+  const usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
+  let page = input.json;
+  let edits = 0;
+  let stoppedEarly: string | undefined;
+  let summary = "";
+  let calls = 0;
+  yield { type: "start", docs: docs.length };
+
+  for (;;) {
+    if (++calls > MAX_CALLS) {
+      stoppedEarly = `it kept going past ${MAX_CALLS} replies`;
+      break;
+    }
+    if (signal?.aborted) {
+      stoppedEarly = "the page closed the request";
+      break;
+    }
+    const reply = await model.complete({ system: SYSTEM, messages, tools: TOOLS, signal });
+    messages.push({ role: "assistant", content: reply.content }); // as returned, unchanged
+    usage.input += reply.usage.input_tokens;
+    usage.cacheWrite += reply.usage.cache_creation_input_tokens ?? 0;
+    usage.cacheRead += reply.usage.cache_read_input_tokens ?? 0;
+    usage.output += reply.usage.output_tokens;
+    yield { type: "usage", usage: { ...usage }, cost: costOf(usage) };
+
+    const text = reply.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("\n").trim();
+    const uses = reply.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
+    if (reply.stop_reason === "refusal") {
+      stoppedEarly = `the model declined (${reply.stop_details?.category ?? "no reason given"})`;
+      break;
+    }
+    if (reply.stop_reason === "max_tokens") {
+      stoppedEarly = "the model ran out of room for its answer";
+      break;
+    }
+    if (!uses.length) {
+      summary = text;
+      break;
+    }
+    if (text) yield { type: "note", text };
+
+    const results: Anthropic.ToolResultBlockParam[] = [];
+    for (const call of uses) {
+      const args = call.input as Record<string, unknown>;
+      let next: string | undefined;
+      let refusal: string | undefined;
+      if (edits >= MAX_EDITS) refusal = `No more edits: the limit is ${MAX_EDITS}. Stop and give your summary.`;
+      else if (call.name === "write_json") {
+        if (typeof args.json === "string") next = args.json;
+        else refusal = "write_json needs json: the whole page as text";
+      } else if (call.name === "replace_in_json") {
+        const old = typeof args.old === "string" ? args.old : "";
+        const count = old ? page.split(old).length - 1 : 0;
+        if (typeof args.new !== "string") refusal = "replace_in_json needs new: the replacement text";
+        else if (count === 0) refusal = "That text isn't on the page. Copy it exactly from the page, including spaces.";
+        else if (count > 1) refusal = `That text is on the page ${count} times. Include more around it so it's there once.`;
+        else next = page.replace(old, () => args.new as string);
+      } else refusal = `There's no tool called ${call.name}`;
+
+      if (next === undefined) {
+        yield { type: "refused", tool: call.name, reason: refusal! };
+        results.push({ type: "tool_result", tool_use_id: call.id, content: refusal!, is_error: true });
+        continue;
+      }
+      page = next;
+      edits++;
+      const now = problemsOf(page, docs);
+      yield { type: "edit", tool: call.name, json: page, problems: now.lines, errors: now.errors };
+      results.push({ type: "tool_result", tool_use_id: call.id, content: `Applied. The page's problems now:\n${listed(now.lines)}` });
+    }
+    messages.push({ role: "user", content: results });
+  }
+
+  yield { type: "done", json: page, changed: page !== input.json, summary, usage, cost: costOf(usage), stoppedEarly };
+}

@@ -4,7 +4,7 @@
 // as a question's mistake. Then the rules the schema can't express (README.md).
 
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020";
-import schema from "../process.schema.json";
+import schema from "../process.schema.json" with { type: "json" };
 import { answersOf, environment, problemWith, TEMPLATE } from "./formula.ts";
 import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types.ts";
 
