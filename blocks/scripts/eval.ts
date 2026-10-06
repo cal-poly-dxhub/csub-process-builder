@@ -5,6 +5,7 @@
 //   npm run eval -- --model us.anthropic.claude-sonnet-4-6 --thinking off
 //   npm run eval -- --candidate some.json    score a page, no model
 //   npm run eval -- --compare                every run so far, side by side
+//   npm run eval -- --rescore                every run so far, scored again with the current checks
 //
 // The comparison doesn't need the same block ids: it measures the draft (size, help, forms,
 // signing orders, facts), then walks both through the same scenarios, picking options by their
@@ -124,8 +125,8 @@ interface Scenario {
   dates: [string, string][]; // start and end, the same way
   fills: string; // the form it should end up filling in
   wrong: string; // the form it shouldn't
-  says: [string, RegExp][]; // what the path should show
-  never: [string, RegExp][]; // and shouldn't
+  says: [string, RegExp][]; // who the signing order on the path names
+  never: [string, RegExp][]; // and doesn't
   stops?: { first: (s: Step) => boolean; fill: (v: Record<string, string>) => boolean; mentions: RegExp; what: string };
 }
 
@@ -303,12 +304,15 @@ function walk(value: unknown, s: Scenario): Walk {
     const student = Object.entries(v).filter(([k, x]) => /^student_(name|id)$/.test(k) && x.trim());
     checks.push({ name: "leaves the student's part for the student", ok: !student.length, detail: student.length ? JSON.stringify(Object.fromEntries(student)) : undefined });
   }
-  const all = shown();
-  for (const [name, re] of s.says) checks.push({ name: `shows ${name}`, ok: re.test(all) });
-  for (const [name, re] of s.never) checks.push({ name: `doesn't show ${name}`, ok: !re.test(all) });
+  // The signing order: the cards on the path, or everything shown when there's no card. Not a
+  // tip that mentions the PI ("sent to the chair instead of the PI first").
+  const cards = steps.filter((x) => x.kind === "card");
+  const order = cards.length ? cards.map(showText).join("\n") : shown();
+  for (const [name, re] of s.says) checks.push({ name: `shows ${name}`, ok: re.test(order) });
+  for (const [name, re] of s.never) checks.push({ name: `doesn't show ${name}`, ok: !re.test(order) });
   if (s.says.some(([, re]) => re === PI)) {
-    // The PI signs before the chair: in the first thing shown that names both.
-    const both = steps.map(showText).find((t) => PI.test(t) && /chair/i.test(t));
+    // The PI signs before the chair: in the first part of the order that names both.
+    const both = (cards.length ? cards : steps).map(showText).find((t) => PI.test(t) && /chair/i.test(t));
     const ok = !!both && both.search(PI) < both.search(/chair/i);
     checks.push({ name: "the PI before the chair", ok, detail: both ? undefined : "nothing shown names both" });
   }
@@ -431,26 +435,39 @@ async function evaluate(args: { model?: string; thinking?: string; candidate?: s
     made = await draft(model, docs, log);
   }
   await fs.writeFile(path.join(dir, "draft.json"), made.json);
-
-  const baselineJson = await fs.readFile(BASELINE, "utf8");
-  const plain = docs.map((d) => d.doc);
-  const baselineValue = read(baselineJson).value;
-  const candidateValue = read(made.json).value;
-  const { json: _json, ...rest } = made;
-  const report: Report = {
+  const { json, ...rest } = made;
+  await score(dir, json, docs.map((d) => d.doc), {
     label,
     model: args.candidate ? "(none)" : args.fake ? "fake" : options.model,
     thinking: args.candidate || args.fake ? "-" : options.thinking,
     at: new Date().toISOString(),
     ...rest,
-    baseline: measure(baselineJson, plain),
-    candidate: measure(made.json, plain),
+  });
+}
+
+type Run = Omit<Report, "baseline" | "candidate" | "scenarios">;
+
+async function score(dir: string, json: string, docs: Doc[], run: Run) {
+  const baselineJson = await fs.readFile(BASELINE, "utf8");
+  const baselineValue = read(baselineJson).value;
+  const candidateValue = read(json).value;
+  const report: Report = {
+    ...run,
+    baseline: measure(baselineJson, docs),
+    candidate: measure(json, docs),
     scenarios: SCENARIOS.map((s) => ({ name: s.name, baseline: walk(baselineValue, s), candidate: walk(candidateValue, s) })),
   };
   await fs.writeFile(path.join(dir, "report.json"), JSON.stringify(report, null, 2));
   const md = markdown(report);
   await fs.writeFile(path.join(dir, "report.md"), md);
   console.log(`\n${md}\nWritten to ${path.relative(ROOT, dir)}/`);
+}
+
+// A finished run, scored again with the checks as they are now. Its time and cost are kept.
+async function rescore(dir: string) {
+  const { baseline: _b, candidate: _c, scenarios: _s, ...run } = JSON.parse(await fs.readFile(path.join(dir, "report.json"), "utf8")) as Report;
+  const docs = await new DocStore(path.join(dir, "docs")).list(ID);
+  await score(dir, await fs.readFile(path.join(dir, "draft.json"), "utf8"), docs, run);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -543,7 +560,14 @@ const { values: args } = parseArgs({
     label: { type: "string" },
     fake: { type: "boolean" },
     compare: { type: "boolean" },
+    rescore: { type: "boolean" },
   },
 });
-if (args.compare) await compare();
+if (args.rescore) {
+  const dir = path.join(optionsFrom(process.env, ROOT).data, "evals");
+  for (const name of (await fs.readdir(dir)).sort()) {
+    if (await fs.stat(path.join(dir, name, "report.json")).catch(() => undefined)) await rescore(path.join(dir, name));
+  }
+  await compare();
+} else if (args.compare) await compare();
 else await evaluate({ ...args, fake: args.fake || process.env.BLOCKS_FAKE_MODEL === "1" });
