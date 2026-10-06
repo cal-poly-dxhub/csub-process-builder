@@ -1,5 +1,6 @@
-// The demo page: JSON on the left, the diagram on the right. Edit the left and the right redraws;
-// click a box on the right and its JSON is selected on the left.
+// The demo page. Left: the process as JSON, and under it, while running, the run's details.
+// Right: two tabs. Diagram draws the process; Run goes through it the way staff would.
+// Edit the left and the right follows; click a box or a step and its JSON is selected.
 
 import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
@@ -7,11 +8,15 @@ import { basicSetup, EditorView } from "codemirror";
 import hospitality from "../examples/hospitality.json?raw";
 import studentHire from "../examples/student-hire.json?raw";
 import { check, type Problem } from "./check";
+import { renderDetails } from "./details";
+import { answer, back, run, type FileRef, type Line, type Run } from "./engine";
+import { checkFiles } from "./files";
 import { canvasMeasure, layout, type Placed } from "./layout";
 import { toDiagram } from "./model";
 import { read, type Range, type Read } from "./read";
 import { render } from "./render";
-import type { Path } from "./types";
+import { renderRun } from "./runview";
+import { TYPE_NAME, type BlockType, type Path } from "./types";
 
 const EXAMPLES: Record<string, { name: string; text: string }> = {
   "student-hire": { name: "Hire a student assistant", text: studentHire },
@@ -19,14 +24,18 @@ const EXAMPLES: Record<string, { name: string; text: string }> = {
 };
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
+const app = $<HTMLElement>("#app");
 const svg = $<SVGSVGElement>("#diagram");
 const viewport = $<SVGGElement>("#viewport");
 const status = $<HTMLElement>("#status");
+const where = $<HTMLElement>("#where");
 const problemsBox = $<HTMLElement>("#problems");
+const details = $<HTMLElement>("#details");
+const runBox = $<HTMLElement>("#run");
 const picker = $<HTMLSelectElement>("#example");
 const measure = canvasMeasure();
 
-// What you typed is kept per example, in this browser only.
+// What you typed and which tab you're on are kept in this browser. A run is not.
 const store = {
   get(key: string): string | null {
     try { return localStorage.getItem(`blocks-demo:${key}`); } catch { return null; }
@@ -40,8 +49,12 @@ let example = store.get("example") ?? "student-hire";
 if (!EXAMPLES[example]) example = "student-hire";
 for (const [key, ex] of Object.entries(EXAMPLES)) picker.append(new Option(ex.name, key, false, key === example));
 
+let tab = store.get("tab") === "run" ? "run" : "diagram";
 let last: { read: Read; placed: Placed } | null = null;
 let fitNext = true;
+let notebook: Line[] = [];
+let current: Run | null = null;
+const uploads = new Map<string, File>(); // the files people chose, by key; kept for this visit only
 
 const view = new EditorView({
   parent: $("#editor"),
@@ -50,6 +63,7 @@ const view = new EditorView({
     basicSetup,
     json(),
     lintGutter(),
+    EditorView.lineWrapping, // long text wraps, so jumping to a selection never scrolls sideways
     EditorView.updateListener.of((u) => {
       if (u.docChanged) {
         store.set(`text:${example}`, u.state.doc.toString());
@@ -74,27 +88,27 @@ async function update() {
   const r = read(text);
 
   if (r.syntax.length) {
-    // Broken JSON: nothing new to draw. Keep the last diagram, faded.
-    svg.classList.add("stale");
+    // Broken JSON: nothing new to draw or run. Keep the last of both, faded.
+    app.classList.add("stale");
     show(r.syntax.map((s) => ({ message: s.message, level: "error" as const, range: s.range })), "Broken JSON: fix it to redraw");
     return;
   }
 
-  const problems = check(r.value);
-  const located = problems.map((p) => ({ ...p, range: r.rangeOf(p.path) }));
+  const problems = [...check(r.value), ...(await checkFiles(r.value))];
+  if (mine !== seq) return;
   let placed: Placed;
   try {
     placed = await layout(toDiagram(r.value, problems), measure);
   } catch (err) {
-    show(located, `Couldn't lay out the diagram: ${(err as Error).message}`);
+    show(problems.map((p) => ({ ...p, range: r.rangeOf(p.path) })), `Couldn't lay out the diagram: ${(err as Error).message}`);
     return;
   }
   if (mine !== seq) return; // a newer edit is already on its way
 
   render(viewport, placed);
-  svg.classList.remove("stale");
+  app.classList.remove("stale");
   last = { read: r, placed };
-  if (fitNext) {
+  if (fitNext && tab === "diagram") {
     fit();
     fitNext = false;
   }
@@ -102,8 +116,66 @@ async function update() {
   const errors = problems.filter((p) => p.level === "error").length;
   const warnings = problems.length - errors;
   const summary = [`${blocks} blocks`, errors && `${errors} error${errors > 1 ? "s" : ""}`, warnings && `${warnings} warning${warnings > 1 ? "s" : ""}`];
-  show(located, summary.filter(Boolean).join(", "), errors > 0);
+  show(problems.map((p) => ({ ...p, range: r.rangeOf(p.path) })), summary.filter(Boolean).join(", "), errors > 0);
+  refreshRun();
   followCursor();
+}
+
+// Replay the notebook against the process as it is now, and redraw everything that shows the run.
+function refreshRun() {
+  if (!last) return;
+  const process = last.read.value;
+  current = run(process, notebook);
+  renderRun(runBox, current, {
+    question: (block, value) => act(answer(notebook, current!, { block, answer: value })),
+    fields: (block, values) => act(answer(notebook, current!, { block, answer: values })),
+    draft: (block, draft) => act(answer(notebook, current!, { block, draft })),
+    fail: (block) => act(answer(notebook, current!, { block, failed: true })),
+    restart: () => act([]),
+    select: (path) => select(last!.read.rangeOf(path)),
+    upload: (file): FileRef => {
+      const key = crypto.randomUUID();
+      uploads.set(key, file);
+      return { file: file.name, size: file.size, type: file.type, key };
+    },
+  });
+  renderDetails(details, process, current, notebook);
+  ($("#back") as HTMLButtonElement).disabled = current.used === 0;
+  where.textContent = describe(current);
+  highlightPath();
+}
+
+function act(next: Line[]) {
+  notebook = next;
+  refreshRun();
+}
+
+function describe(r: Run): string {
+  const at = r.at;
+  if (at.kind === "stopped") return "Stopped";
+  if (at.kind === "end") return "Done";
+  const b = (last?.read.value as { blocks?: { type?: string; title?: string }[] })?.blocks?.[at.index];
+  const name = b?.type && b.type in TYPE_NAME ? TYPE_NAME[b.type as BlockType] : "";
+  return `Waiting at ${name}: ${b?.title ?? at.block}`;
+}
+
+// On the diagram, the run so far: the arrows taken, and the box it's at. The rest fades.
+function highlightPath() {
+  viewport.querySelectorAll(".visited, .current, .taken").forEach((n) => n.classList.remove("visited", "current", "taken"));
+  const running = !!current && (tab === "run" || notebook.length > 0);
+  svg.classList.toggle("running", running);
+  if (!running || !current || !last) return;
+  const blocks = (last.read.value as { blocks?: { id?: unknown }[] })?.blocks ?? [];
+  const node = (id: string) => (id === "start" ? "start" : `b${blocks.findIndex((b) => b?.id === id)}`);
+  viewport.querySelector('.node[data-node="start"]')?.classList.add("visited");
+  for (const [from, to] of current.taken) {
+    viewport.querySelector(`.node[data-node="${node(to)}"]`)?.classList.add("visited");
+    for (const e of last.placed.edges) {
+      if (e.from === node(from) && e.to === node(to)) viewport.querySelector(`.edge[data-edge="${e.id}"]`)?.classList.add("taken");
+    }
+  }
+  const at = current.at;
+  if ("block" in at && at.block) viewport.querySelector(`.node[data-node="${node(at.block)}"]`)?.classList.add("current");
 }
 
 // Problems: underlined in the editor and listed under it. Click one to go there.
@@ -161,6 +233,14 @@ function clicked(target: Element) {
   }
 }
 
+// Clicking a step in the run selects its block's JSON too, unless you clicked something in it.
+runBox.addEventListener("click", (e) => {
+  const target = e.target as Element;
+  if (!last || target.closest("a, button, input, select, textarea, label, form")) return;
+  const step = target.closest("[data-block]");
+  if (step) select(last.read.blocks[Number(step.getAttribute("data-block"))]);
+});
+
 // Pan by dragging, zoom with the wheel or a pinch. Kept across redraws.
 const t = { k: 1, x: 0, y: 0 };
 const apply = () => viewport.setAttribute("transform", `translate(${t.x} ${t.y}) scale(${t.k})`);
@@ -169,6 +249,7 @@ function fit() {
   if (!last) return;
   const { width, height } = last.placed;
   const box = svg.getBoundingClientRect();
+  if (!box.width || !box.height) return;
   t.k = Math.min(1.2, (box.width - 24) / width, (box.height - 24) / height);
   t.x = (box.width - width * t.k) / 2;
   t.y = Math.max(12, (box.height - height * t.k) / 2);
@@ -219,16 +300,36 @@ svg.addEventListener("pointerup", (e) => {
   }
 });
 
+// Tabs. The run's details show under the editor only on the Run tab.
+function setTab(next: string) {
+  tab = next;
+  store.set("tab", tab);
+  app.classList.toggle("tab-run", tab === "run");
+  app.classList.toggle("tab-diagram", tab === "diagram");
+  details.hidden = tab !== "run";
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-tab") === tab));
+  if (tab === "diagram" && fitNext) {
+    fit();
+    fitNext = false;
+  }
+  highlightPath();
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab")!)));
+
 function load(key: string, text: string) {
   example = key;
   store.set("example", key);
   fitNext = true;
+  notebook = [];
   view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
 }
 
 picker.addEventListener("change", () => load(picker.value, store.get(`text:${picker.value}`) ?? EXAMPLES[picker.value].text));
 $("#reset").addEventListener("click", () => load(example, EXAMPLES[example].text));
 $("#fit").addEventListener("click", fit);
-window.addEventListener("resize", fit);
+$("#back").addEventListener("click", () => current && act(back(notebook, current)));
+$("#restart").addEventListener("click", () => act([]));
+window.addEventListener("resize", () => tab === "diagram" && fit());
 
+setTab(tab);
 update();

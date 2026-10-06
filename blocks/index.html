@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blocks to diagram</title>
+  <title>Blocks demo</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
@@ -16,10 +16,15 @@
       </header>
       <div id="editor"></div>
       <div id="problems" class="problems"></div>
+      <div id="details" class="details" hidden></div>
     </section>
     <section class="pane right">
       <header class="bar">
-        <div class="legend">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab" data-tab="diagram">Diagram</button>
+          <button type="button" role="tab" class="tab" data-tab="run">Run</button>
+        </div>
+        <div class="legend for-diagram">
           <span class="chip question">Question</span>
           <span class="chip fields">Fields</span>
           <span class="chip show">Info, Card, File, Link</span>
@@ -28,9 +33,15 @@
           <span class="chip end">End</span>
           <span class="chip missing">Mistake</span>
         </div>
-        <button id="fit" type="button" title="Fit the diagram to the panel">Fit</button>
+        <span id="where" class="status for-run"></span>
+        <div class="actions">
+          <button id="fit" type="button" class="for-diagram" title="Fit the diagram to the panel">Fit</button>
+          <button id="back" type="button" class="for-run" title="Undo the last answer">Back</button>
+          <button id="restart" type="button" class="for-run" title="Empty the notebook">Start over</button>
+        </div>
       </header>
-      <svg id="diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+      <svg id="diagram" class="for-diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+      <div id="run" class="run for-run"></div>
     </section>
   </main>
   <script type="module" src="/src/main.ts"></script>

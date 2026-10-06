@@ -4,7 +4,7 @@ The building blocks every process is made of. `process.schema.json` defines the 
 
 ```bash
 npm install
-npm run dev        # the demo: JSON on the left, the diagram on the right, at http://localhost:5173
+npm run dev        # the demo at http://localhost:5173: JSON on the left; Diagram and Run tabs on the right
 npm test           # checker, model and layout
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
@@ -18,8 +18,20 @@ npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 | `src/model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
 | `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `src/render.ts` | Draws the result as SVG |
+| `src/engine.ts` | Runs a process from its notebook (below) |
+| `src/runview.ts` | The Run tab: the run as a conversation |
+| `src/details.ts` | Run details under the editor: facts, answers now, the notebook |
+| `src/files.ts` | The source files: checks them, fills PDFs in the browser |
 | `src/main.ts` | The demo page |
 | `examples/` | Student hire and hospitality, made up |
+| `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
+
+**How a run works.** The notebook is the record of a run: one line per answer, in order. The
+engine replays it from the start every time, so Back drops the last line and an edit to the JSON
+mid-run is just a replay; lines that no longer fit turn gray. Answers now is the notebook boiled
+down to one value per name, and with the facts it's what formulas, `{{text}}`, forms and AI steps
+read. An AI step's result is a draft: it prefills the next Ask, and no formula reads it until the
+person confirms. In the demo there's no model yet, so you play it.
 
 | Type | Kind | Drawn as |
 |---|---|---|

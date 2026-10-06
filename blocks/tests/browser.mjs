@@ -1,5 +1,6 @@
 // Drives the demo page in headless Chromium the way a person would: both examples, clicking a
-// box, a typo, broken JSON, reload, reset, zoom. Not part of `npm test`.
+// box, a typo, broken JSON, reload, reset, zoom, then a whole run on the Run tab. Not part of
+// `npm test`.
 //
 //   npm run browser
 //
@@ -10,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { PDFDocument } from "pdf-lib";
 import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
@@ -64,7 +66,7 @@ try {
   const labels = await page.$$eval(".edge .label-text", (t) => t.map((x) => x.textContent));
   check("merged option arrow is labeled", labels.includes("State funds or Foundation"), labels.join(" | "));
   const formulas = await page.$$eval(".edge .formula-text", (t) => t.map((x) => x.textContent));
-  check("formulas drawn under labels", formulas.includes("hours_per_week > 20"), formulas.join(" | "));
+  check("formulas drawn under labels", formulas.includes("hours_per_week > max_hours"), formulas.join(" | "));
   await page.screenshot({ path: path.join(OUT, "1-student-hire.png") });
 
   // Click a box: its JSON is selected in the editor.
@@ -117,7 +119,7 @@ try {
   await page.keyboard.press("Meta+A");
   await page.keyboard.insertText(text.replace('"start": "occasion",', '"start": "occasion"'));
   await pause(800);
-  check("broken JSON: diagram faded", await page.$eval("#diagram", (s) => s.classList.contains("stale")));
+  check("broken JSON: diagram and run faded", await page.$eval("#app", (a) => a.classList.contains("stale")));
   check("broken JSON: status", (await page.textContent("#status")) === "Broken JSON: fix it to redraw", await page.textContent("#status"));
   check("broken JSON: boxes still there", (await page.$$eval(".node", (n) => n.length)) === 15);
   await page.screenshot({ path: path.join(OUT, "5-broken.png") });
@@ -144,6 +146,103 @@ try {
   await page.keyboard.type(" ");
   await pause(800);
   check("zoom kept across a redraw", (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) === after);
+
+  // The Run tab: a whole hospitality run, the way a person goes through it.
+  const where = () => page.textContent("#where");
+  const lines = () => page.$$eval(".notebook li", (n) => n.map((x) => x.textContent));
+  const replace = async (from, to) => {
+    await page.click(".cm-content");
+    await page.keyboard.press("Meta+A");
+    await page.keyboard.insertText(to === undefined ? from : text.replace(from, to));
+    await pause(800);
+  };
+  await page.click('.tab[data-tab="run"]');
+  await pause(300);
+  check("run: details show under the editor", await page.$eval("#details", (d) => !d.hidden));
+  check("run: waits at the first question", (await where()) === "Waiting at Question: Personal occasion?", await where());
+  await page.click('.now button.answer:text-is("No")');
+  await pause(200);
+  check("run: the answer is a notebook line", JSON.stringify(await lines()) === JSON.stringify(['occasion → "no"']), (await lines()).join(" | "));
+  await page.click(".now button.primary");
+  await pause(200);
+  const required = await page.$$eval(".now .msg", (n) => n.map((x) => x.textContent));
+  check("run: empty fields are refused", required.length === 2 && required.every((m) => m === "Required"), required.join(" | "));
+  check("run: a refused answer adds no line", (await lines()).length === 1);
+  await page.selectOption("#f-funding", "state");
+  await page.selectOption("#f-items", "food");
+  await page.click(".now button.primary");
+  await pause(200);
+  const upload = path.join(OUT, "receipt.pdf");
+  fs.writeFileSync(upload, "%PDF-1.4 made up");
+  await page.setInputFiles("#f-receipt", upload);
+  await page.click(".now button.primary");
+  await pause(200);
+  check("run: an AI step waits for you to play the model", (await where()) === "Waiting at AI step: Read the receipt", await where());
+  await page.selectOption("#f-meal", "dinner");
+  await page.fill("#f-headcount", "10");
+  await page.fill("#f-total", "500");
+  await page.click(".now button.primary");
+  await pause(300);
+  const tags = await page.$$eval(".now .tag", (n) => n.length);
+  check("run: its draft prefills the next step, marked", tags === 3 && (await page.inputValue("#f-total")) === "500", String(tags));
+  const drafts = await page.$$eval(".drafts tr", (n) => n.map((x) => x.textContent));
+  check("run: drafts shown apart from the answers", drafts.length === 3 && !(await page.$$eval(".answers-now th", (n) => n.map((x) => x.textContent))).includes("total"), drafts.join(" | "));
+  await page.click(".now button.primary");
+  await pause(300);
+  const said = await page.$$eval(".conversation .card", (n) => n.map((x) => x.textContent));
+  check("run: over the cap shows the exception", said.some((t) => t.includes("over the per-person cap for dinner")));
+  await page.click('.now button:text-is("Fail")');
+  await pause(200);
+  check("run: a failed AI step leaves the next step empty", (await page.inputValue("#f-purpose")) === "");
+  await page.fill("#f-purpose", "Dinner for the visiting review panel.");
+  await page.click(".now button.primary");
+  await page.waitForSelector('a:text-is("Download the filled form")');
+  check("run: done", (await where()) === "Done", await where());
+  const pdf = await page.$eval('a:text-is("Download the filled form")', async (a) => {
+    const bytes = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
+    let s = "";
+    bytes.forEach((b) => (s += String.fromCharCode(b)));
+    return btoa(s);
+  });
+  const form = (await PDFDocument.load(Buffer.from(pdf, "base64"))).getForm();
+  const got = Object.fromEntries(form.getFields().map((f) => [f.getName(), f.getText()]));
+  check("run: the filled PDF has the answers", got.fund === "state" && got.meal === "dinner" && got.headcount === "10" && got.total === "500" && got.purpose === "Dinner for the visiting review panel.", JSON.stringify(got));
+  check("run: seven notebook lines", (await lines()).length === 7, (await lines()).join(" | "));
+  await page.screenshot({ path: path.join(OUT, "6-run-done.png") });
+
+  await page.click("#back");
+  await pause(200);
+  check("run: Back takes off the last line", (await lines()).length === 6 && (await where()) === "Waiting at Fields: Business purpose", await where());
+
+  // Edits mid-run replay the notebook.
+  await replace('{ "match": ["state", "dinner"], "value": 35 }', '{ "match": ["state", "dinner"], "value": 60 }');
+  const after60 = await page.$$eval(".conversation .card", (n) => n.map((x) => x.textContent));
+  check("run: raising the cap replays without the exception", !after60.some((t) => t.includes("over the per-person cap")) && (await where()) === "Waiting at Fields: Business purpose", await where());
+  await replace('{ "label": "No", "value": "no", "to": "purchase" }', '{ "label": "No", "value": "nope", "to": "purchase" }');
+  const unused = await page.$$eval(".notebook li.unused", (n) => n.length);
+  check("run: an answer that no longer fits stops there; later lines go gray", unused === 6 && (await where()) === "Waiting at Question: Personal occasion?", `${unused} gray, ${await where()}`);
+  await replace(text);
+  check("run: undoing the edit picks the lines back up", (await page.$$eval(".notebook li.unused", (n) => n.length)) === 0 && (await where()) === "Waiting at Fields: Business purpose", await where());
+  await replace('"arrows": [{ "to": "fill" }]', '"arrows": [{ "to": "fil" }]');
+  await page.fill("#f-purpose", "Dinner for the visiting review panel.");
+  await page.click(".now button.primary");
+  await pause(300);
+  check("run: a broken arrow stops the run, saying why", (await where()) === "Stopped" && (await page.textContent(".now.stopped p")) === 'Goes to "fil", which isn\'t a block', await page.textContent(".now.stopped p"));
+  await page.click('.now button:text-is("Show me in the JSON")');
+  await pause(200);
+  check("run: Show me selects the broken arrow", (await page.evaluate(() => document.getSelection().toString())) === '"fil"');
+  await replace(text.replace('{ "field": "fund", "value": "{{funding}}" }', '{ "field": "funds", "value": "{{funding}}" }'));
+  const pdfProblem = await page.$$eval("#problems button", (n) => n.map((x) => x.textContent));
+  check("files: a map field that isn't in the PDF is caught", pdfProblem.some((m) => m.startsWith('hospitality-request.pdf has no field "funds"')), pdfProblem.join(" | "));
+  await replace(text);
+
+  await page.click('.tab[data-tab="diagram"]');
+  await pause(400);
+  const taken = await page.$$eval(".edge.taken", (n) => n.length);
+  const currentBox = await page.$$eval(".node.current", (n) => n.map((x) => x.textContent));
+  // By now the purpose has been answered again, so the run is at the end.
+  check("diagram: the run's path and where it is", taken >= 8 && currentBox.length === 1 && currentBox[0] === "Info: Done", `${taken} arrows, at ${currentBox.join("")}`);
+  await page.screenshot({ path: path.join(OUT, "7-run-path.png") });
 
   check("no console or page errors", errors.length === 0, errors.join(" | "));
   await browser.close();
