@@ -49,7 +49,7 @@ The end goal.
    description.
 2. AI drafts the process:
    - title, description, and example questions
-   - every step and branch, the entire proccess tree
+   - every step and branch, the entire process tree
    - help text on every step
    - AI help naturally built in when deemed worth the cost
    - a list of what the files don't settle
