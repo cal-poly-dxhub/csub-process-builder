@@ -71,7 +71,7 @@ Formulas are CEL. They read answers (a question's id, a field's name) and facts.
 
 Facts hold the numbers rules use: limits, caps, rates. A constant: {name, value}. A table looked up by answers: {name, keys, rows: [{match, value}]}; each key is a question or a choice field, and every combination of their values needs a row. Formulas say max_hours or cap[funding][meal]. Put numbers in facts, not in formulas.
 
-Writing: text is what the person reads: plain words, second person, short. help says where to find an answer. {{answer_name}} in text shows an earlier answer. description says in one or two sentences what the process covers and what it doesn't. examples are three to five things a staff member might type when they need this process.
+Writing: text is what the person reads: plain words, second person, short. It shows as plain text: a line break shows as a line break and lines starting with "- " read as a list; nothing else is formatted, so no **bold**, # headings or links in text. help says where to find an answer. {{answer_name}} in text shows an earlier answer. description says in one or two sentences what the process covers and what it doesn't. examples are three to five things a staff member might type when they need this process.
 
 An example, written by hand. It is the standard to aim for in shape, size and level of detail. Its forms, signers, caps and rules are made up for a demo: never copy its content, only how it is built.
 - One block per real step. Nothing the person doesn't need, and nothing said twice.

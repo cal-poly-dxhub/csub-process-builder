@@ -200,6 +200,8 @@ try {
   await pause(300);
   const said = await page.$$eval(".conversation .card", (n) => n.map((x) => x.textContent));
   check("run: over the cap shows the exception", said.some((t) => t.includes("over the per-person cap for dinner")));
+  const wrap = await page.$$eval(".conversation .card p, .conversation .said, .now h2", (n) => [...new Set(n.map((x) => getComputedStyle(x).whiteSpace))]);
+  check("run: text keeps its line breaks", wrap.length === 1 && wrap[0] === "pre-line", wrap.join(" | "));
   await page.click('.now button:text-is("Fail")');
   await pause(200);
   check("run: a failed AI step leaves the next step empty", (await page.inputValue("#f-purpose")) === "");

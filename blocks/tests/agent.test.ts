@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
-import { busy, costOf, edit, firstMessage, MAX_EDITS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
+import { busy, costOf, edit, firstMessage, MAX_ROUNDS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
 import { fakeModel, modelName, thinkingFor } from "../server/model.ts";
 import { SYSTEM } from "../server/prompt.ts";
 import type { Doc } from "../src/sources.ts";
@@ -124,8 +124,18 @@ describe("the loop", () => {
   test("it stops after the edit limit", async () => {
     const { model } = scripted([{ content: [use("replace_in_json", { old: '"Done"', new: '"Done"' })] }]);
     const events = await all(model);
-    expect(events.filter((e) => e.type === "edit").length).toBe(MAX_EDITS);
+    expect(events.filter((e) => e.type === "edit").length).toBe(MAX_ROUNDS);
+    expect(events.filter((e) => e.type === "refused").at(-1)).toMatchObject({ reason: "No more edits: the limit is 10 replies with edits. Stop and give your summary." });
     expect((events.at(-1) as { stoppedEarly?: string }).stoppedEarly).toMatch(/kept going past/);
+  });
+
+  test("many edits in one reply count once against the limit", async () => {
+    const many = Array.from({ length: MAX_ROUNDS + 2 }, (_, i) => use("replace_in_json", { old: '"Done"', new: '"Done"' }, `t${i}`));
+    const { model } = scripted([{ content: many }, { content: [say("Summary: fine.\nOpen questions:\n- None")], stop: "end_turn" }]);
+    const events = await all(model);
+    expect(events.filter((e) => e.type === "edit").length).toBe(MAX_ROUNDS + 2);
+    expect(events.filter((e) => e.type === "refused")).toEqual([]);
+    expect((events.at(-1) as { stoppedEarly?: string }).stoppedEarly).toBeUndefined();
   });
 
   test("a refusal stops it and says so", async () => {

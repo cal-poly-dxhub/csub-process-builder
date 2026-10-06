@@ -144,6 +144,8 @@ html, body { margin: 0; height: 100%; background: var(--bg); }
 
 /* The run: a conversation, with the step it's waiting at at the bottom. */
 .run { flex: 1; min-height: 0; overflow: auto; background: #fff; }
+/* A process's text keeps its line breaks, so "- " lists show as lists. */
+.run :is(p, h2, h3) { white-space: pre-line; }
 .conversation { max-width: 680px; margin: 0 auto; padding: 20px 24px 40px; display: flex; flex-direction: column; gap: 12px; }
 .turn { display: flex; flex-direction: column; gap: 6px; cursor: pointer; }
 .said { margin: 0; color: var(--muted); }

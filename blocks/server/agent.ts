@@ -47,7 +47,9 @@ export type Event =
   | { type: "usage"; usage: Usage; cost: number }
   | { type: "done"; json: string; changed: boolean; summary: string; usage: Usage; cost: number; stoppedEarly?: string };
 
-export const MAX_EDITS = 10;
+// Replies that edit the page. A reply's edits count once, however many it makes: some models fix
+// several things in one reply.
+export const MAX_ROUNDS = 10;
 // When Bedrock is busy (overloaded, throttled, a server error), wait and ask again.
 export const RETRY_WAITS = [10, 30, 60];
 
@@ -68,7 +70,7 @@ const sleep = (seconds: number, signal?: AbortSignal) =>
       done();
     });
   });
-const MAX_CALLS = MAX_EDITS + 4; // a few replies without edits, then it stops regardless
+const MAX_CALLS = MAX_ROUNDS + 4; // a few replies without edits, then it stops regardless
 
 export const costOf = (u: Usage, p: Price) => (u.input * p.input + u.cacheWrite * p.cacheWrite + u.cacheRead * p.cacheRead + u.output * p.output) / 1e6;
 
@@ -182,7 +184,7 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
   const messages: Anthropic.MessageParam[] = [firstMessage(input)];
   const usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   let page = input.json;
-  let edits = 0;
+  let rounds = 0;
   let stoppedEarly: string | undefined;
   let summary = "";
   let calls = 0;
@@ -235,11 +237,13 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
     if (text) yield { type: "note", text };
 
     const results: Anthropic.ToolResultBlockParam[] = [];
+    const allowed = rounds < MAX_ROUNDS;
+    let edited = false;
     for (const call of uses) {
       const args = call.input as Record<string, unknown>;
       let next: string | undefined;
       let refusal: string | undefined;
-      if (edits >= MAX_EDITS) refusal = `No more edits: the limit is ${MAX_EDITS}. Stop and give your summary.`;
+      if (!allowed) refusal = `No more edits: the limit is ${MAX_ROUNDS} replies with edits. Stop and give your summary.`;
       else if (call.name === "write_json") {
         if (typeof args.json === "string") next = args.json;
         else refusal = "write_json needs json: the whole page as text";
@@ -258,11 +262,12 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
         continue;
       }
       page = next;
-      edits++;
+      edited = true;
       const now = problemsOf(page, docs);
       yield { type: "edit", tool: call.name, json: page, problems: now.lines, errors: now.errors };
       results.push({ type: "tool_result", tool_use_id: call.id, content: `Applied. The page's problems now:\n${listed(now.lines)}` });
     }
+    if (edited) rounds++;
     messages.push({ role: "user", content: results });
   }
 

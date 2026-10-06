@@ -12,7 +12,8 @@ BLOCKS_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedr
 npm test           # checker, model and layout
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
-npm run eval -- --model us.anthropic.claude-sonnet-4-6 --thinking off   # the baseline eval, below
+npm run eval                                                            # the baseline eval, below
+npm run eval -- --model us.anthropic.claude-opus-5 --thinking on         # the same, another model
 npm run eval -- --compare                                               # every eval run, side by side
 ```
 
@@ -86,11 +87,12 @@ version; going back is opening an old one and saving it.
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the
 page's problems from the same checker the page uses. It changes the page with two tools,
 `write_json` (the whole page) and `replace_in_json` (one exact piece); every edit is checked, sent
-to the page, and its problems go back to it, for up to 10 edits. It ends with a summary and the
+to the page, and its problems go back to it, for up to 10 replies with edits (a reply's edits
+count once, however many). It ends with a summary and the
 open questions the documents don't settle, and the result is saved as a new version. Each
-request starts fresh. Claude Opus 5 on Bedrock by default (`us.` cross-region profile, csub-admin),
-effort high; `BLOCKS_MODEL` picks another and `BLOCKS_THINKING=off` turns thinking off. The
-documents and instructions are cached between rounds.
+request starts fresh. Claude Sonnet 5.5 with thinking off by default (`us.` cross-region profile,
+csub-admin), effort high; `BLOCKS_MODEL` picks another and `BLOCKS_THINKING=on` turns thinking on.
+The documents and instructions are cached between rounds.
 
 **The baseline eval.** Hospitality is the AI's worked example; student hire is held back as the
 test. `npm run eval` gives the AI the made-up student hire documents (the two PDFs and
@@ -98,4 +100,10 @@ test. `npm run eval` gives the AI the made-up student hire documents (the two PD
 hand-written `examples/student-hire.json`: problems, size, help, forms filled, signing orders,
 facts, and five scenarios (new or continuing, each kind of funding, too many hours, dates out of
 order) walked through both by picking options by their labels and filling fields by their names.
-It reports the time and cost too, and writes the draft and report to `.data/evals/`.
+It reports the time and cost too, and writes the draft and report to `.data/evals/`. `--compare`
+prints every run side by side; `--rescore` scores finished runs again after the checks change.
+
+On 2026-10-06 every model tried passed all five scenarios, so the default went to the fastest.
+On the made-up documents: Sonnet 5.5, thinking off, 25s and $0.05; Opus 5, thinking on, 1m 29s
+and $0.25. On the real student hire documents: Sonnet 5.5, thinking off, 1m 26s and $0.24;
+Opus 5, thinking off, 2m 27s and $0.63; Opus 5, thinking on, 7m 24s and $1.40 (an older prompt).
