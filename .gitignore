@@ -1,0 +1,6 @@
+/*
+!/.gitignore
+!/README.md
+!/docs/
+/docs/*
+!/docs/platform.drawio
