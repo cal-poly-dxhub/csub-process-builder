@@ -1,25 +1,31 @@
-// The demo page. Left: the process as JSON, picked from the catalog by process and version, and
-// under it, while running, the run's details. Right: two tabs. Diagram draws the process; Run goes
-// through it the way staff would. Edit the left and the right follows; click a box or a step and
-// its JSON is selected.
+// The page. Two screens. Build: the AI on the left, for the process picked by name and version;
+// on the right, Diagram draws the process (click a box to edit its text) and Run goes through it the
+// way staff would. Processes: the published processes, to pick one and go through it.
+//
+// The process's JSON is the page's one copy of it, kept in an editor that shows only with ?json in
+// the address, for developers: there, clicking a box selects its JSON too, and the run's details
+// show under it.
 
 import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
+import { modify } from "jsonc-parser";
 import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
 import { api, type Process, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
-import { samplesFor, type Sample } from "./demo.ts";
+import { samplesGetter } from "./demo.ts";
 import { renderDetails } from "./details.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
+import { blockIndex, problemList, problemsFor, renderInspector, type Target } from "./inspector.ts";
 import { canvasMeasure, layout, type Placed } from "./layout.ts";
+import { mountLibrary } from "./library.ts";
 import { toDiagram } from "./model.ts";
 import { read, type Range, type Read } from "./read.ts";
 import { render } from "./render.ts";
 import { renderRun } from "./runview.ts";
 import { sourceProblems, type Doc } from "./sources.ts";
-import { TYPE_NAME, type BlockType, type Path } from "./types.ts";
+import { TYPE_NAME, type BlockType } from "./types.ts";
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 const app = $<HTMLElement>("#app");
@@ -33,7 +39,10 @@ const runBox = $<HTMLElement>("#run");
 const processPicker = $<HTMLSelectElement>("#process");
 const versionPicker = $<HTMLSelectElement>("#version");
 const editedLabel = $<HTMLElement>("#edited");
+const inspector = $<HTMLElement>("#inspector");
 const measure = canvasMeasure();
+const jsonMode = new URLSearchParams(location.search).has("json");
+app.classList.toggle("json-mode", jsonMode);
 
 // What you typed and which tab you're on are kept in this browser. A run is not.
 const store = {
@@ -67,7 +76,7 @@ const edits = {
 };
 
 let tab = store.get("tab") === "run" ? "run" : "diagram";
-let last: { read: Read; placed: Placed } | null = null;
+let last: { read: Read; placed: Placed; problems: Problem[] } | null = null;
 let fitNext = true;
 let notebook: Line[] = [];
 let current: Run | null = null;
@@ -130,7 +139,7 @@ async function update() {
 
   render(viewport, placed);
   app.classList.remove("stale");
-  last = { read: r, placed };
+  last = { read: r, placed, problems };
   if (fitNext && tab === "diagram") {
     fit();
     fitNext = false;
@@ -141,6 +150,7 @@ async function update() {
   const summary = [`${blocks} blocks`, errors && `${errors} error${errors > 1 ? "s" : ""}`, warnings && `${warnings} warning${warnings > 1 ? "s" : ""}`];
   show(problems.map((p) => ({ ...p, range: r.rangeOf(p.path) })), summary.filter(Boolean).join(", "), errors > 0);
   refreshRun();
+  if (inspected) (text === inspectedText ? refreshInspectorProblems() : drawInspector());
   followCursor();
 }
 
@@ -173,31 +183,8 @@ function refreshRun() {
   highlightPath();
 }
 
-// Demo only: answers for the Run tab's Autofill button. Hand-written for the two made-up examples;
-// for any other process, made up by a model from the page's text, once per text.
-const madeUp = new Map<string, Promise<Record<string, Sample>>>();
-function demoSamples(): (() => Promise<Record<string, Sample>>) | undefined {
-  const own = samplesFor(processId);
-  if (own) return async () => own;
-  const id = processId;
-  const json = view.state.doc.toString();
-  let value: { blocks?: { type?: unknown }[] } | undefined;
-  try {
-    value = JSON.parse(json);
-  } catch {
-    return undefined;
-  }
-  if (!Array.isArray(value?.blocks) || !value.blocks.some((b) => b?.type === "fields")) return undefined;
-  return () => {
-    const key = `${id}\n${json}`;
-    if (!madeUp.has(key)) {
-      const job = api.demoSamples(id, json).then((r) => r.samples);
-      madeUp.set(key, job);
-      job.catch(() => madeUp.delete(key)); // a failure can be tried again
-    }
-    return madeUp.get(key)!;
-  };
-}
+// Demo only: answers for the Run tab's Autofill button (demo.ts).
+const demoSamples = () => samplesGetter(processId, view.state.doc.toString());
 
 // Start making them when Run opens, so the first click in a demo doesn't wait.
 function warmSamples() {
@@ -263,39 +250,110 @@ function select(range: Range) {
   view.focus();
 }
 
-// The box for the block the cursor is in gets a blue outline.
+// The box being edited gets a blue outline; with ?json and nothing being edited, the box the
+// cursor is in.
 function followCursor() {
   if (!last) return;
+  viewport.querySelectorAll(".node.active").forEach((n) => n.classList.remove("active"));
+  if (inspected) {
+    const node = inspected.kind === "process" ? '.node[data-node="start"]' : `.node[data-block="${blockIndex(last.read.value, inspected.id)}"]`;
+    viewport.querySelector(node)?.classList.add("active");
+    return;
+  }
+  if (!jsonMode) return;
   const head = view.state.selection.main.head;
   const i = last.read.blocks.findIndex((r) => r.from <= head && head <= r.to);
-  viewport.querySelectorAll(".node.active").forEach((n) => n.classList.remove("active"));
   if (i >= 0) viewport.querySelector(`.node[data-block="${i}"]`)?.classList.add("active");
 }
 
-// Click a box or an arrow to select its JSON.
+// The block editor (inspector.ts), over the diagram's right edge. Its changes go into the JSON as
+// small edits, so the rest of the text stays as it was.
+let inspected: Target | null = null;
+let inspectedText = ""; // the text the editor's last change made, so typing doesn't redraw it
+
+function inspect(target: Target, focus?: (string | number)[]) {
+  inspected = target;
+  drawInspector();
+  followCursor();
+  const box = focus && inspector.querySelector<HTMLElement>(`[data-path='${JSON.stringify(focus)}']`);
+  (box ?? inspector.querySelector<HTMLElement>("input, textarea"))?.focus();
+  box?.scrollIntoView({ block: "center" });
+}
+
+function closeInspector() {
+  inspected = null;
+  inspector.hidden = true;
+  inspector.replaceChildren();
+  followCursor();
+}
+
+function drawInspector() {
+  if (!inspected || !last) return;
+  const shown = renderInspector(inspector, last.read.value, inspected, last.problems, { change: changeText, close: closeInspector }, app.classList.contains("locked"));
+  if (!shown) return closeInspector();
+  inspector.hidden = false;
+  inspectedText = view.state.doc.toString();
+}
+
+function refreshInspectorProblems() {
+  if (!inspected || !last) return;
+  const index = inspected.kind === "block" ? blockIndex(last.read.value, inspected.id) : -1;
+  inspector.querySelector(".insp-problems")?.replaceWith(problemList(problemsFor(last.problems, inspected, index)));
+}
+
+function changeText(path: (string | number)[], value: string | undefined) {
+  const text = view.state.doc.toString();
+  const changes = modify(text, path, value, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } });
+  if (!changes.length) return;
+  view.dispatch({ changes: changes.map((c) => ({ from: c.offset, to: c.offset + c.length, insert: c.content })) });
+  inspectedText = view.state.doc.toString();
+}
+
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && inspected) closeInspector();
+});
+
+// Click a box to edit its text, the title oval for the process's, an arrow for its label. With
+// ?json, its JSON is selected too. Clicking empty space closes the editor.
 function clicked(target: Element) {
   if (!last) return;
+  const blocks = (last.read.value as { blocks?: { id?: unknown }[] })?.blocks ?? [];
   const node = target.closest(".node");
   if (node) {
     const block = node.getAttribute("data-block");
-    if (block !== null) return select(last.read.blocks[Number(block)]);
     const id = node.getAttribute("data-node");
-    // The title oval selects "start"; a missing box selects the first arrow pointing at it.
-    const edge = id === "start" ? undefined : last.placed.edges.find((e) => e.to === id);
-    const path: Path | undefined = id === "start" ? ["start"] : edge?.path;
-    if (path) return select(last.read.rangeOf(path));
+    if (block !== null) {
+      const b = blocks[Number(block)];
+      if (typeof b?.id === "string") inspect({ kind: "block", id: b.id });
+      if (jsonMode) select(last.read.blocks[Number(block)]);
+      return;
+    }
+    if (id === "start") {
+      inspect({ kind: "process" });
+      if (jsonMode) select(last.read.rangeOf(["start"]));
+      return;
+    }
+    // A missing box: with ?json, the first arrow pointing at it.
+    const edge = last.placed.edges.find((e) => e.to === id);
+    if (edge && jsonMode) select(last.read.rangeOf(edge.path));
+    return;
   }
   const edge = target.closest(".edge");
   if (edge) {
     const e = last.placed.edges.find((x) => x.id === edge.getAttribute("data-edge"));
-    if (e) select(last.read.rangeOf(e.path));
+    if (!e) return;
+    const b = e.path[0] === "blocks" ? blocks[Number(e.path[1])] : undefined;
+    if (typeof b?.id === "string") inspect({ kind: "block", id: b.id }, [...e.path, "label"]);
+    if (jsonMode) select(last.read.rangeOf(e.path));
+    return;
   }
+  if (inspected) closeInspector();
 }
 
 // Clicking a step in the run selects its block's JSON too, unless you clicked something in it.
 runBox.addEventListener("click", (e) => {
   const target = e.target as Element;
-  if (!last || target.closest("a, button, input, select, textarea, label, form")) return;
+  if (!last || !jsonMode || target.closest("a, button, input, select, textarea, label, form")) return;
   const step = target.closest("[data-block]");
   if (step) select(last.read.blocks[Number(step.getAttribute("data-block"))]);
 });
@@ -378,7 +436,7 @@ document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("c
 
 // The AI tab: this process's documents, a request, and what the AI did. Reset on a new process.
 
-let left = store.get("left") === "ai" ? "ai" : "json";
+let left = jsonMode && store.get("left") !== "ai" ? "json" : "ai"; // ?json opens on the JSON
 const aiBox = $<HTMLElement>("#ai");
 const freshAi = (): AiState => ({ title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "", open: { questions: false, steps: false } });
 let ai: AiState = freshAi();
@@ -424,6 +482,7 @@ function lock(on: boolean) {
   app.classList.toggle("locked", on);
   for (const sel of ["#process", "#version", "#new", "#save", "#discard", "#publish"]) ($(sel) as HTMLButtonElement).disabled = on;
   if (!on) showEdited();
+  drawInspector();
 }
 
 async function runAi(request: string) {
@@ -538,7 +597,7 @@ function showEdited() {
   const live = proc?.published?.version;
   publish.textContent = loaded && live === loaded.version ? `v${live} is published` : `Publish v${loaded?.version ?? ""}`;
   publish.disabled = on || !loaded || live === loaded.version;
-  publish.title = live ? `The Processes tab runs v${live}. Publishing replaces it.` : "Nothing is published yet. Publishing puts it in the Processes tab.";
+  publish.title = live ? `The Processes screen runs v${live}. Publishing replaces it.` : "Nothing is published yet. Publishing puts it on the Processes screen.";
 }
 
 function fail(e: unknown) {
@@ -571,6 +630,7 @@ async function open(id: string, version?: number) {
   if (id !== processId) {
     notebook = [];
     ai = freshAi();
+    closeInspector();
   }
   processId = id;
   store.set("process", id);
@@ -618,7 +678,7 @@ $("#publish").addEventListener("click", async () => {
   try {
     proc = await api.publish(processId, loaded.version);
     showVersions();
-    status.textContent = `Published v${loaded.version}: it's the one the Processes tab runs`;
+    status.textContent = `Published v${loaded.version}`;
   } catch (e) {
     fail(e);
   }
@@ -647,6 +707,22 @@ $("#back").addEventListener("click", () => current && act(back(notebook, current
 $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
 
+// The two screens: Build, and Processes (library.ts).
+const libraryBox = $<HTMLElement>("#library");
+const library = mountLibrary(libraryBox);
+let screen = store.get("screen") === "processes" ? "processes" : "build";
+function setScreen(next: string) {
+  screen = next;
+  store.set("screen", screen);
+  app.hidden = screen !== "build";
+  libraryBox.hidden = screen !== "processes";
+  document.querySelectorAll(".screen-tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-screen") === screen));
+  if (screen === "processes") library.show();
+  else if (tab === "diagram") fit();
+}
+document.querySelectorAll(".screen-tab").forEach((b) => b.addEventListener("click", () => setScreen(b.getAttribute("data-screen")!)));
+
+setScreen(screen);
 setTab(tab);
 setLeft(left);
 (async () => {
@@ -655,6 +731,7 @@ setLeft(left);
     const label = $<HTMLElement>("#catalog-where");
     label.textContent = where.catalog.startsWith("DynamoDB") ? "Catalog: DynamoDB" : "Catalog: local file";
     label.title = `${where.catalog}. AI model: ${where.model}`;
+    $<HTMLElement>("#who").textContent = where.user;
     const first = list.find((p) => p.id === store.get("process")) ?? list[0];
     if (!first) return fail(new Error("The catalog is empty"));
     await refreshProcesses(first.id);

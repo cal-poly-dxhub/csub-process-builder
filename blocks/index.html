@@ -3,26 +3,34 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Blocks demo</title>
+  <title>Admin Assistant</title>
   <link rel="stylesheet" href="/src/style.css">
 </head>
 <body>
-  <main id="app">
+  <header class="top">
+    <span class="brand">Admin Assistant</span>
+    <nav class="screens" role="tablist">
+      <button type="button" role="tab" class="screen-tab" data-screen="build">Build</button>
+      <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
+    </nav>
+    <span id="catalog-where" class="top-note" title="Where the catalog is"></span>
+    <span id="who" class="who"></span>
+  </header>
+  <main id="app" class="screen">
     <section class="pane left">
       <header class="bar catalog">
         <select id="process" title="The process"></select>
         <select id="version" title="Its versions, newest first"></select>
         <button id="new" type="button" title="Start a new process">New process</button>
-        <span id="catalog-where" class="status" title="Where the catalog is"></span>
       </header>
       <header class="bar editbar">
-        <div class="tabs" role="tablist">
-          <button type="button" role="tab" class="tab left-tab" data-left="json">JSON</button>
+        <div class="tabs left-tabs" role="tablist">
           <button type="button" role="tab" class="tab left-tab" data-left="ai">AI</button>
+          <button type="button" role="tab" class="tab left-tab" data-left="json">JSON</button>
         </div>
         <button id="save" type="button" title="Save what's in the editor as a new version">Save</button>
         <button id="discard" type="button" title="Put back the version you opened">Discard changes</button>
-        <button id="publish" type="button">Publish</button>
+        <button id="publish" type="button" class="primary">Publish</button>
         <span id="edited" class="edited"></span>
         <span id="status" class="status"></span>
       </header>
@@ -53,10 +61,14 @@
           <button id="restart" type="button" class="for-run" title="Empty the notebook">Start over</button>
         </div>
       </header>
-      <svg id="diagram" class="for-diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
-      <div id="run" class="run for-run"></div>
+      <div class="stage">
+        <svg id="diagram" class="for-diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+        <aside id="inspector" class="inspector for-diagram" hidden></aside>
+        <div id="run" class="run for-run"></div>
+      </div>
     </section>
   </main>
+  <main id="library" class="screen" hidden></main>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

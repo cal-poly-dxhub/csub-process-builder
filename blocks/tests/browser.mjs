@@ -1,6 +1,8 @@
-// Drives the demo page in headless Chromium the way a person would: both examples, clicking a
-// box, a typo, broken JSON, reload, discard, zoom, a whole run on the Run tab, then the catalog:
-// saving versions, opening an old one, bringing it back, a new process. Not part of
+// Drives the page in headless Chromium the way a person would. First with ?json, the developer view:
+// both examples, clicking a box, a typo, broken JSON, reload, discard, zoom, a whole run on the Run
+// tab, then the catalog: saving versions, opening an old one, bringing it back, a new process,
+// publishing, the AI. Then the page as builders and staff see it: editing a box's text on the
+// diagram, and the Processes screen. Not part of
 // `npm test`. It never touches AWS: the catalog is a throwaway local file and the AI is scripted.
 //
 //   npm run browser
@@ -57,7 +59,7 @@ try {
 
   page.on("dialog", (d) => d.accept(dialogAnswer));
   let dialogAnswer = "";
-  await page.goto(URL);
+  await page.goto(`${URL}?json`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector(".node");
@@ -355,6 +357,90 @@ try {
   await page.click('.tab[data-tab="diagram"]');
   const chips = await page.$$eval(".legend .chip:not(.end)", (c) => c.map((x) => { const r = x.getBoundingClientRect(); return `${r.top}/${r.height}`; }));
   check("the legend's chips line up", new Set(chips).size === 1, chips.join(" "));
+
+  // The page as builders and staff see it: no ?json, so no JSON tab; the AI is the left side.
+  await page.goto(URL);
+  await page.waitForSelector(".node");
+  await pause(500);
+  check("page: no JSON tab or editor without ?json", !(await page.isVisible(".left-tabs")) && !(await page.isVisible("#editor")) && (await page.isVisible(".ai-panel")));
+  await page.selectOption("#process", "student-hire");
+  await pause(800);
+  const field = (p) => `#inspector [data-path='${JSON.stringify(p)}']`;
+  const boxAt = async (sel) => {
+    const r = await (typeof sel === "string" ? await page.$(sel) : sel).boundingBox();
+    await page.mouse.click(r.x + r.width / 2, r.y + r.height / 2);
+    await pause(300);
+  };
+
+  // Click a box: its text, ready to change.
+  await boxAt('.node[data-block="3"]');
+  check("edit: clicking a box opens its editor", (await page.isVisible("#inspector")) && (await page.textContent(".insp-kind")) === "Question" && (await page.inputValue(field(["blocks", 3, "title"]))) === "Funding");
+  const answers = await page.$$eval("#inspector .insp-field input", (n) => n.slice(1).map((x) => x.value));
+  check("edit: its answers, by label", answers.join() === "State funds,Foundation,A grant", answers.join(" | "));
+  check("edit: the box is outlined", (await page.$$eval(".node.active", (n) => n.map((x) => x.textContent))).join() === "Question: Funding");
+  await page.fill(field(["blocks", 3, "title"]), "How it's paid for");
+  await pause(800);
+  const texts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
+  check("edit: the diagram follows", texts.includes("Question: How it's paid for"), texts.join(" | "));
+  check("edit: it's an unsaved change", (await page.textContent("#edited")) === "Unsaved changes to v1", await page.textContent("#edited"));
+  check("edit: what you typed stays put while the diagram redraws", (await page.inputValue(field(["blocks", 3, "title"]))) === "How it's paid for" && (await page.evaluate(() => document.activeElement?.dataset.path)) === JSON.stringify(["blocks", 3, "title"]));
+  await page.fill(field(["blocks", 3, "help"]), "");
+  await pause(500);
+  check("edit: emptying an optional help takes it out", !(await page.isVisible('.node.error')) && (await page.inputValue(field(["blocks", 3, "help"]))) === "");
+
+  // A form's arrows: labels can change, formulas show but can't.
+  await boxAt('.node[data-block="7"]'); // Fields: Department's part
+  const hints = await page.$$eval("#inspector .insp-hint", (n) => n.map((x) => x.textContent));
+  check("edit: formulas show", hints.some((h) => h.includes("hours_per_week > max_hours")), hints.join(" | "));
+  check("edit: but can't be changed here", (await page.$$("#inspector [data-path*='when']")).length === 0);
+  check("edit: a form's fields, by label", (await page.inputValue(field(["blocks", 7, "fields", 0, "label"]))) === "Position title");
+
+  // Click an arrow: its block, at that arrow's label.
+  await boxAt((await page.evaluateHandle(() => [...document.querySelectorAll(".edge .label-text")].find((t) => t.textContent === "over 20 hours"))).asElement());
+  const focused = await page.evaluate(() => [document.activeElement?.dataset.path, document.activeElement?.value]);
+  check("edit: clicking an arrow goes to its label", focused[1] === "over 20 hours" && focused[0].endsWith(',"label"]'), focused.join(" | "));
+  await page.keyboard.press("Escape");
+  check("edit: Esc closes it", !(await page.isVisible("#inspector")) && (await page.$$(".node.active")).length === 0);
+
+  // The title oval: the process's own text.
+  await boxAt('.node[data-node="start"]');
+  check("edit: the title oval edits the process", (await page.textContent(".insp-kind")) === "Process" && (await page.inputValue(field(["title"]))) === "Hire a student assistant" && (await page.$$(`${field(["examples", 0])}`)).length === 1);
+  await page.keyboard.press("Escape");
+
+  await page.click("#save");
+  await pause(500);
+  const saved = await page.$$eval("#version option", (o) => o.map((x) => x.textContent));
+  check("edit: Save keeps it as v2", saved[0] === "v2 · Saved from the editor", saved.join(" | "));
+  await page.click("#publish");
+  await pause(500);
+  await page.screenshot({ path: path.join(OUT, "9-edit.png") });
+
+  // The Processes screen: the published ones, a search, and going through one.
+  await page.click('.screen-tab[data-screen="processes"]');
+  await pause(700);
+  const titles = () => page.$$eval(".lib-title", (n) => n.map((x) => x.textContent));
+  check("processes: the published ones", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event", "Hire a student assistant"]), (await titles()).join(" | "));
+  check("processes: Build is hidden", !(await page.isVisible("#app")));
+  await page.screenshot({ path: path.join(OUT, "10-processes.png") });
+  await page.fill(".lib-search", "food event");
+  check("processes: search", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event"]), (await titles()).join(" | "));
+  await page.fill(".lib-search", "parking permit");
+  check("processes: nothing matches", (await page.textContent(".lib-empty")) === 'Nothing matches "parking permit".');
+  await page.fill(".lib-search", "");
+  await page.click('.lib-item[data-id="student-hire"]');
+  await pause(500);
+  check("processes: it runs the published version", (await page.textContent(".lib-bar h2")) === "Hire a student assistant" && (await page.textContent(".lib-run .now h2")).length > 0 && (await page.$eval(".lib-bar .actions button", (b) => b.disabled)));
+  await page.click('.lib-run .now .answers button:text-is("New")');
+  await pause(300);
+  const funding = await page.textContent(".lib-run .now h2");
+  check("processes: answering moves on, with v2's new title", (await page.$$(".lib-run .turn")).length === 1 && (await page.$eval(".lib-bar .actions button", (b) => !b.disabled)) && /paid for/.test(await page.textContent(".lib-run .now")), funding);
+  await page.screenshot({ path: path.join(OUT, "11-processes-run.png") });
+  await page.click(".lib-bar button.link");
+  await pause(300);
+  check("processes: All processes goes back to the list", (await titles()).length === 2);
+  await page.click('.screen-tab[data-screen="build"]');
+  await pause(300);
+  check("page: back on Build", (await page.isVisible("#app")) && !(await page.isVisible("#library")));
 
   check("no console or page errors", errors.length === 0, errors.join(" | "));
   await browser.close();

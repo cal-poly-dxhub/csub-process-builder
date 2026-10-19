@@ -3,6 +3,7 @@
 // model makes up (server/samples.ts). Not part of any process: nothing here is in the JSON.
 
 import { PDFDocument, StandardFonts } from "pdf-lib";
+import { api } from "./api.ts";
 
 export type Sample = string | (() => Promise<File>);
 
@@ -51,4 +52,28 @@ const SAMPLES: Record<string, Record<string, Sample>> = {
 
 export function samplesFor(processId: string): Record<string, Sample> | undefined {
   return SAMPLES[processId];
+}
+
+// The Autofill button's answers for a page: hand-written for the two examples; for any other page
+// with a form, made up by a model on the server, once per page text. Undefined when there's no form.
+const madeUp = new Map<string, Promise<Record<string, Sample>>>();
+export function samplesGetter(processId: string, json: string): (() => Promise<Record<string, Sample>>) | undefined {
+  const own = samplesFor(processId);
+  if (own) return async () => own;
+  let value: { blocks?: { type?: unknown }[] } | undefined;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value?.blocks) || !value.blocks.some((b) => b?.type === "fields")) return undefined;
+  return () => {
+    const key = `${processId}\n${json}`;
+    if (!madeUp.has(key)) {
+      const job = api.demoSamples(processId, json).then((r) => r.samples);
+      madeUp.set(key, job);
+      job.catch(() => madeUp.delete(key)); // a failure can be tried again
+    }
+    return madeUp.get(key)!;
+  };
 }

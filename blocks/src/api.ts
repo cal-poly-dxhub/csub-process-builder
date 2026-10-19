@@ -52,7 +52,7 @@ async function call<T>(method: string, url: string, body?: unknown, raw?: Blob):
 const p = (id: string) => `/api/processes/${encodeURIComponent(id)}`;
 
 export const api = {
-  status: () => call<{ catalog: string; model: string }>("GET", "/api/status"),
+  status: () => call<{ catalog: string; model: string; user: string }>("GET", "/api/status"),
   list: () => call<Process[]>("GET", "/api/processes"),
   published: () => call<Process[]>("GET", "/api/published"),
   create: (name: string) => call<Version>("POST", "/api/processes", { name }),

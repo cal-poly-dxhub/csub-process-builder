@@ -7,7 +7,8 @@ npm install
 aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-admin, us-west-2)
 npm run setup      # once: creates the catalog table if it isn't there
 npm run move-catalog                 # once: copies the old one-item-per-version table into it
-npm run dev        # the demo at http://localhost:5173: JSON on the left; Diagram and Run tabs on the right
+npm run dev        # the page at http://localhost:5173: Build (the AI left; Diagram and Run right) and Processes
+                   # add ?json to the address for the developer view: the JSON editor and the run's details
 BLOCKS_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
 BLOCKS_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
 npm test           # checker, model and layout
@@ -28,12 +29,14 @@ npm run eval -- --compare                                               # every 
 | `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `src/render.ts` | Draws the result as SVG |
 | `src/engine.ts` | Runs a process from its notebook (below) |
-| `src/runview.ts` | The Run tab: the run as a conversation |
+| `src/runview.ts` | The Run tab: the run as a conversation. The Processes screen uses it too |
+| `src/inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
+| `src/library.ts` | The Processes screen: the published processes, a search, and going through one |
 | `src/demo.ts` | Demo only: the Run tab's small Autofill button. Hand-written answers for the two made-up examples; the rest come from `server/samples.ts`. Not in any process's JSON |
 | `server/samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text in `.data/demo-samples/` |
-| `src/details.ts` | Run details under the editor: facts, answers now, the notebook |
+| `src/details.ts` | Run details under the editor (`?json`): facts, answers now, the notebook |
 | `src/files.ts` | The source files: checks them, fills PDFs in the browser |
-| `src/main.ts` | The demo page |
+| `src/main.ts` | The page: the Build screen, and switching to Processes |
 | `src/api.ts` | The page's calls to the local server |
 | `server/api.ts` | The local server's API, inside `npm run dev`: the catalog and each process's documents |
 | `server/catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
@@ -41,7 +44,7 @@ npm run eval -- --compare                                               # every 
 | `server/agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
 | `server/prompt.ts` | The instructions it works from, with the schema |
 | `server/model.ts` | Claude on Bedrock, or the scripted fake |
-| `src/aiview.ts` | The AI tab |
+| `src/aiview.ts` | The AI, the Build screen's left side |
 | `examples/` | Student hire and hospitality, made up; seeded, published, into an empty catalog |
 | `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
 | `examples/sources/` | Made-up documents the eval drafts student hire from |

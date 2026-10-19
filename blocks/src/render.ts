@@ -1,4 +1,4 @@
-// Step 6: draw the placed boxes and arrows as SVG. Colors and shapes match docs/platform.drawio.
+// Step 6: draw the placed boxes and arrows as SVG. Shapes match docs/platform.drawio; colors are in style.css.
 
 import { LINE, type Placed, type PlacedEdge, type PlacedNode } from "./layout.ts";
 

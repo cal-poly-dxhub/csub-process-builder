@@ -105,7 +105,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   const [, area, id, sub, a, b] = parts;
 
   if (area === "status" && method === "GET") {
-    return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model }), true;
+    return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model, user: by }), true;
   }
   // /api/published: what the Processes tab lists
   if (area === "published" && !id && method === "GET") return send(res, 200, await catalog.published()), true;
