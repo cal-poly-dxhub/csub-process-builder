@@ -36,7 +36,8 @@ export interface AiHandlers {
   docUrl(doc: Doc): string;
 }
 
-export const DEFAULT_REQUEST = "Draft this process from its documents.";
+// The request box starts with this; the server uses it too when the box is left empty.
+export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 

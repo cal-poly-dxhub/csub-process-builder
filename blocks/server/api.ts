@@ -3,6 +3,7 @@
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Plugin } from "vite";
+import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
 import type { Version } from "./catalog.ts";
 import { DocStore } from "./docs.ts";
@@ -42,7 +43,7 @@ function send(res: ServerResponse, status: number, data: unknown) {
   res.end(JSON.stringify(data));
 }
 
-export const DEFAULT_REQUEST = "Draft this process from its documents.";
+export { DEFAULT_REQUEST };
 
 // "Travel claim" -> "travel-claim"
 export function slug(name: string): string {

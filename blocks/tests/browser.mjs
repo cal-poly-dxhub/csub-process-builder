@@ -316,7 +316,7 @@ try {
   check("ai: it drafts, sees the error, fixes it", log.includes("Wrote the page: 1 error") && log.includes("Changed part of the page: no problems"), log.join(" | "));
   check("ai: what it cost", /tokens in .* About \$\d+\.\d\d at list prices\./.test(await page.textContent(".ai-panel p.small")), await page.textContent(".ai-panel p.small"));
   const newest = (await page.$$eval("#version option", (o) => o.map((x) => x.textContent)))[0];
-  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents.`, newest);
+  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents. Keep it to a maximum of 15 bloc...`, newest);
   // The title wraps onto two lines in the oval; SVG text joins them without a space.
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
