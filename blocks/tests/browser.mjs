@@ -323,12 +323,14 @@ try {
   await pause(600);
   check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
   const latestBefore = (await page.$$eval("#version option", (o) => o.map((x) => x.value)))[0];
-  await page.click('.ai-panel button.primary:text-is("Run")');
+  check("ai: before a request, a welcome and the default request, ready to send", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")).startsWith("Draft this process from its documents") && !(await page.$eval(".ai-send", (b) => b.disabled)));
+  await page.click(".ai-send");
   await page.waitForSelector(".ai-outcome", { timeout: 15000 });
   await pause(800);
   const outcome = await page.textContent(".ai-outcome");
   check("ai: one line says how it went", new RegExp(`^Saved as v${Number(latestBefore) + 1} in \\d+s, no problems\\.$`).test(outcome), outcome);
   check("ai: the summary, on its own", (await page.textContent(".ai-summary")) === "A scripted draft for the tests.", await page.textContent(".ai-summary"));
+  check("ai: the request shows as sent, and the box is empty for the next", (await page.textContent(".you-said")).startsWith("Draft this process") && (await page.inputValue("#ai-request")) === "" && (await page.$eval(".ai-send", (b) => b.disabled)));
   const folds = await page.$$eval(".ai-more", (n) => n.map((d) => `${d.querySelector("summary").textContent}${d.open ? " (open)" : ""}`));
   check("ai: open questions and steps folded away", folds.length === 2 && folds[0] === "1 open question" && /^How it got there: 4 steps, about \$\d+\.\d\d$/.test(folds[1]), folds.join(" | "));
   check("ai: the steps aren't shown until opened", !(await page.isVisible(".ai-log")));
@@ -349,7 +351,7 @@ try {
   check("ai: removing a document", (await docLines()).length === 1);
   await page.selectOption("#process", "student-hire");
   await pause(800);
-  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-panel h3")) === "Documents for Hire a student assistant");
+  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-welcome h2")) === "Process Assistant" && (await page.textContent(".ai-welcome p")).includes("draft Hire a student assistant") && (await page.inputValue("#ai-request")).startsWith("Draft this process"));
   await page.screenshot({ path: path.join(OUT, "8-ai.png") });
   await page.click('.left-tab[data-left="json"]');
 

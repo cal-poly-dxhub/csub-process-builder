@@ -187,7 +187,7 @@ export function renderInspector(root: HTMLElement, process: unknown, target: Tar
     ),
     problemList(problemsFor(problems, target, index)),
     el("div", { class: "insp-body" }, ...parts),
-    el("p", { class: "insp-foot" }, locked ? "The AI is editing; wait for it to finish." : "Changes show on the diagram right away. Save keeps them as a new version."),
+    el("p", { class: "insp-foot" }, locked ? "The Process Assistant is editing; wait for it to finish." : "Changes show on the diagram right away. Save keeps them as a new version."),
   );
   return true;
 }

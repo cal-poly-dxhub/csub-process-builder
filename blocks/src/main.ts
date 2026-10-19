@@ -438,7 +438,7 @@ document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("c
 
 let left = jsonMode && store.get("left") !== "ai" ? "json" : "ai"; // ?json opens on the JSON
 const aiBox = $<HTMLElement>("#ai");
-const freshAi = (): AiState => ({ title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "", open: { questions: false, steps: false } });
+const freshAi = (): AiState => ({ title: "", docs: [], request: "", draft: DEFAULT_REQUEST, running: false, log: [], summary: "", open: { questions: false, steps: false } });
 let ai: AiState = freshAi();
 let aiStop: AbortController | null = null;
 
@@ -471,6 +471,7 @@ function drawAi() {
       update();
     },
     run: (request) => runAi(request),
+    edit: (draft) => (ai.draft = draft),
     stop: () => aiStop?.abort(),
     docUrl: (d) => api.docUrl(processId, d),
   });
@@ -488,7 +489,7 @@ function lock(on: boolean) {
 async function runAi(request: string) {
   if (!loaded || ai.running) return;
   const id = processId;
-  ai = { ...freshAi(), request: request.trim() || DEFAULT_REQUEST, running: true, startedAt: Date.now() };
+  ai = { ...freshAi(), request: request.trim() || DEFAULT_REQUEST, draft: "", running: true, startedAt: Date.now() };
   aiStop = new AbortController();
   lock(true);
   drawAi();
