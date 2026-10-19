@@ -1,8 +1,8 @@
 // The Processes screen: every published process, with a search. Pick one and go through its
-// published version a step at a time, in the same Run view the Build screen tests with.
+// published version a step at a time, in the same Run view the Build screen tests with, minus the
+// demo Autofill button: that's for builders.
 
 import { api, type Process } from "./api.ts";
-import { samplesGetter } from "./demo.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
 import { renderRun } from "./runview.ts";
 import type { Doc } from "./sources.ts";
@@ -99,7 +99,6 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
         uploads.set(key, file);
         return { file: file.name, size: file.size, type: file.type, key };
       },
-      samples: samplesGetter(o.process.id, o.json),
     });
     if (root.querySelector(".lib-run") !== runView) root.replaceChildren(runView);
     title.textContent = o.process.published!.title;

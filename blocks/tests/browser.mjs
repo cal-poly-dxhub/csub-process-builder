@@ -434,6 +434,11 @@ try {
   await pause(300);
   const funding = await page.textContent(".lib-run .now h2");
   check("processes: answering moves on, with v2's new title", (await page.$$(".lib-run .turn")).length === 1 && (await page.$eval(".lib-bar .actions button", (b) => !b.disabled)) && /paid for/.test(await page.textContent(".lib-run .now")), funding);
+  await page.click('.lib-run .now .answers button:text-is("State funds")');
+  await pause(200);
+  await page.click('.lib-run .now .answers button:text-is("Yes, fill it in")');
+  await pause(300);
+  check("processes: a form, with no Autofill button (that's for builders)", (await page.$$(".lib-run .now form.fields")).length === 1 && (await page.$$(".lib-run .demo-fill")).length === 0);
   await page.screenshot({ path: path.join(OUT, "11-processes-run.png") });
   await page.click(".lib-bar button.link");
   await pause(300);
