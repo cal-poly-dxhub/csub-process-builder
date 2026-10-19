@@ -284,6 +284,20 @@ try {
   const procs = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
   check("catalog: a new process", procs.includes("Travel claim") && (await page.$eval("#process", (s) => s.value)) === "travel-claim" && (await page.textContent("#status")) === "1 blocks", `${procs.join(" | ")}, ${await page.textContent("#status")}`);
 
+  // Demo Autofill on a process with no hand-written answers: made up on the server (the fake here).
+  const trip = { id: "travel-claim", title: "Travel claim", start: "trip", blocks: [
+    { id: "trip", type: "fields", title: "Trip", text: "The trip", fields: [{ name: "city", label: "City", type: "text" }, { name: "nights", label: "Nights", type: "number" }, { name: "ticket", label: "Plane ticket", type: "file" }], arrows: [{ to: "done" }] },
+    { id: "done", type: "info", title: "Done", text: "Done." },
+  ] };
+  await replace(JSON.stringify(trip, null, 2));
+  await page.click('.tab[data-tab="run"]');
+  await pause(300);
+  await page.click(".now .demo-fill");
+  await page.waitForFunction(() => document.querySelector("#f-city")?.value, null, { timeout: 5000 });
+  const filledIn = [await page.inputValue("#f-city"), await page.inputValue("#f-nights"), await page.$eval("#f-ticket", (i) => i.files[0]?.name)];
+  check("run: Autofill on any other process, with made-up answers", filledIn.join() === "Example city,1,plane-ticket.pdf", filledIn.join(" | "));
+  await page.click('.tab[data-tab="diagram"]');
+
   // The AI tab: this process's documents, a run with the scripted model, the result saved as a draft.
   await page.selectOption("#process", "hospitality");
   await pause(800);

@@ -27,7 +27,8 @@ npm run eval -- --compare                                               # every 
 | `src/render.ts` | Draws the result as SVG |
 | `src/engine.ts` | Runs a process from its notebook (below) |
 | `src/runview.ts` | The Run tab: the run as a conversation |
-| `src/demo.ts` | Demo only: sample answers for the two made-up examples, behind a small Autofill button on their forms. Not in any process's JSON |
+| `src/demo.ts` | Demo only: the Run tab's small Autofill button. Hand-written answers for the two made-up examples; the rest come from `server/samples.ts`. Not in any process's JSON |
+| `server/samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text in `.data/demo-samples/` |
 | `src/details.ts` | Run details under the editor: facts, answers now, the notebook |
 | `src/files.ts` | The source files: checks them, fills PDFs in the browser |
 | `src/main.ts` | The demo page |

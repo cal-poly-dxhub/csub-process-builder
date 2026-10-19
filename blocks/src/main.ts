@@ -10,7 +10,7 @@ import { basicSetup, EditorView } from "codemirror";
 import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
 import { api, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
-import { samplesFor } from "./demo.ts";
+import { samplesFor, type Sample } from "./demo.ts";
 import { renderDetails } from "./details.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
 import { canvasMeasure, layout, type Placed } from "./layout.ts";
@@ -164,12 +164,43 @@ function refreshRun() {
       uploads.set(key, file);
       return { file: file.name, size: file.size, type: file.type, key };
     },
-    samples: samplesFor(processId),
+    samples: demoSamples(),
   });
   renderDetails(details, process, current, notebook);
   ($("#back") as HTMLButtonElement).disabled = current.used === 0;
   where.textContent = describe(current);
   highlightPath();
+}
+
+// Demo only: answers for the Run tab's Autofill button. Hand-written for the two made-up examples;
+// for any other process, made up by a model from the page's text, once per text.
+const madeUp = new Map<string, Promise<Record<string, Sample>>>();
+function demoSamples(): (() => Promise<Record<string, Sample>>) | undefined {
+  const own = samplesFor(processId);
+  if (own) return async () => own;
+  const id = processId;
+  const json = view.state.doc.toString();
+  let value: { blocks?: { type?: unknown }[] } | undefined;
+  try {
+    value = JSON.parse(json);
+  } catch {
+    return undefined;
+  }
+  if (!Array.isArray(value?.blocks) || !value.blocks.some((b) => b?.type === "fields")) return undefined;
+  return () => {
+    const key = `${id}\n${json}`;
+    if (!madeUp.has(key)) {
+      const job = api.demoSamples(id, json).then((r) => r.samples);
+      madeUp.set(key, job);
+      job.catch(() => madeUp.delete(key)); // a failure can be tried again
+    }
+    return madeUp.get(key)!;
+  };
+}
+
+// Start making them when Run opens, so the first click in a demo doesn't wait.
+function warmSamples() {
+  if (tab === "run") demoSamples()?.().catch(() => {});
 }
 
 function act(next: Line[]) {
@@ -340,6 +371,7 @@ function setTab(next: string) {
     fitNext = false;
   }
   highlightPath();
+  warmSamples();
 }
 document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab")!)));
 
@@ -537,6 +569,7 @@ async function open(id: string, version?: number) {
   await refreshVersions();
   drawAi();
   update();
+  warmSamples();
 }
 
 processPicker.addEventListener("change", () => open(processPicker.value).catch(fail));

@@ -44,6 +44,8 @@ export const api = {
   docs: (id: string) => call<Doc[]>("GET", `${p(id)}/docs`),
   upload: (id: string, file: File) => call<Doc>("POST", `${p(id)}/docs?name=${encodeURIComponent(file.name)}`, undefined, file),
   removeDoc: (id: string, name: string) => call<{ ok: true }>("DELETE", `${p(id)}/docs/${encodeURIComponent(name)}`),
+  // Demo only: made-up answers for this page text's forms, for the Run tab's Autofill button.
+  demoSamples: (id: string, json: string) => call<{ samples: Record<string, string>; problems: string[]; cached: boolean }>("POST", `${p(id)}/demo-samples`, { json }),
   // The fingerprint in the link means a replaced document is never served from an old copy.
   docUrl: (id: string, doc: Doc) => `${p(id)}/docs/${encodeURIComponent(doc.name)}?v=${doc.sha256.slice(0, 12)}`,
 };

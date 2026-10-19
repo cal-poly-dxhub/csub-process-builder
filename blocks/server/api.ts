@@ -2,11 +2,13 @@
 // the AI. Runs inside `npm run dev`, which is where the AWS login lives; the page never sees it.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import path from "node:path";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
 import type { Version } from "./catalog.ts";
 import { DocStore } from "./docs.ts";
+import { fakeSamples, makeSamples, SampleStore, type Made } from "./samples.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
 class HttpError extends Error {
@@ -89,6 +91,9 @@ function logEvent(log: Log, id: string, e: { type: string } & Record<string, unk
   else if (e.type === "done") log(`${at} done${e.version ? `, saved v${e.version}` : ", nothing changed"}${e.stoppedEarly ? ` (stopped early: ${e.stoppedEarly})` : ""}; about $${(e.cost as number).toFixed(2)}`);
   else if (e.type === "error") log(`${at} error: ${e.message}`);
 }
+
+// Demo samples being made now, so a second ask for the same page waits for the first.
+const making = new Map<string, Promise<Made>>();
 
 export async function route(service: Service, req: IncomingMessage, res: ServerResponse, log: Log = () => {}): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://local");
@@ -189,6 +194,35 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     }
     res.end();
     return true;
+  }
+
+  // /api/processes/:id/demo-samples: made-up answers for the Run tab's Autofill button. Demo only;
+  // the page's text in, answers out, nothing saved to the process.
+  if (sub === "demo-samples" && method === "POST") {
+    await versions();
+    const json = String((await jsonBody(req)).json ?? "");
+    try {
+      JSON.parse(json);
+    } catch {
+      throw new HttpError(400, "The JSON doesn't parse, so there's nothing to fill in");
+    }
+    const store = new SampleStore(path.join(service.options.data, "demo-samples"));
+    const key = `${id}\n${json}`;
+    let made = await store.get(id, json);
+    const cached = !!made;
+    if (!made) {
+      if (!making.has(key)) {
+        const today = new Date().toISOString().slice(0, 10);
+        const job = (service.options.fakeModel
+          ? Promise.resolve({ samples: fakeSamples(JSON.parse(json), today), problems: [], cost: 0 })
+          : makeSamples(service.newModel(), json, today)
+        ).then(async (m) => (await store.save(id, json, m), m));
+        making.set(key, job.finally(() => making.delete(key)));
+      }
+      made = await making.get(key)!;
+    }
+    log(`  demo samples ${id}: ${Object.keys(made.samples).length} answers, ${made.problems.length} problems${cached ? " (made earlier)" : `; about $${made.cost.toFixed(3)}`}`);
+    return send(res, 200, { ...made, cached }), true;
   }
 
   // /api/processes/:id/docs[/:name]

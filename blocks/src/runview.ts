@@ -1,7 +1,7 @@
 // The Run tab: the process as the person goes through it, as a conversation. What's happened so
 // far stays on screen; the step it's waiting at is at the bottom.
 
-import type { Sample } from "./demo.ts";
+import { madeUpFile, type Sample } from "./demo.ts";
 import { readFields, type At, type FieldSpec, type FileRef, type Run, type Step, type Values } from "./engine.ts";
 import { fillPdf } from "./files.ts";
 import type { Path } from "./types.ts";
@@ -16,7 +16,7 @@ export interface Handlers {
   select(path: Path): void; // show this place in the JSON
   upload(file: File): FileRef;
   fileUrl(name: string): string | undefined; // where to download one of the process's documents
-  samples?: Record<string, Sample>; // demo answers: forms get a small Autofill button
+  samples?: () => Promise<Record<string, Sample>>; // demo answers: forms get a small Autofill button
 }
 
 export function renderRun(root: HTMLElement, r: Run, on: Handlers): void {
@@ -219,26 +219,36 @@ function fieldsForm(at: Extract<At, { kind: "fields" }>, on: Handlers): HTMLElem
 }
 
 // Demo only: puts the sample answers in the form, without sending it, so the audience sees them.
+// An upload with no sample gets a made-up PDF.
 function autofill(form: HTMLFormElement, fields: FieldSpec[], on: Handlers, files: Map<string, FileRef>): HTMLElement | null {
-  const samples = on.samples;
-  if (!samples || !fields.some((f) => samples[f.name] !== undefined)) return null;
-  const fill = async () => {
-    for (const f of fields) {
-      const sample = samples[f.name];
-      const box = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[name="${f.name}"]`);
-      if (sample === undefined || !box) continue;
-      if (typeof sample === "string") {
-        if (f.type !== "file") box.value = sample;
-      } else if (box instanceof HTMLInputElement && box.type === "file") {
-        const file = await sample();
-        const picked = new DataTransfer();
-        picked.items.add(file);
-        box.files = picked.files;
-        files.set(f.name, on.upload(file));
+  const get = on.samples;
+  if (!get || !fields.length) return null;
+  const button = el("button", { type: "button", class: "demo-fill", title: "Demo only: fill in sample answers" }, "Autofill (demo)");
+  button.addEventListener("click", async () => {
+    button.disabled = true;
+    button.textContent = "Filling...";
+    try {
+      const samples = await get();
+      for (const f of fields) {
+        const sample = samples[f.name];
+        const box = form.querySelector<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>(`[name="${f.name}"]`);
+        if (!box) continue;
+        if (box instanceof HTMLInputElement && box.type === "file") {
+          const file = typeof sample === "function" ? await sample() : await madeUpFile(f.label);
+          const picked = new DataTransfer();
+          picked.items.add(file);
+          box.files = picked.files;
+          files.set(f.name, on.upload(file));
+        } else if (typeof sample === "string") box.value = sample;
       }
+      button.textContent = "Autofill (demo)";
+    } catch (e) {
+      button.textContent = "Autofill failed";
+      button.title = (e as Error).message;
     }
-  };
-  return el("button", { type: "button", class: "demo-fill", title: "Demo only: fill in sample answers", onclick: fill }, "Autofill (demo)");
+    button.disabled = false;
+  });
+  return button;
 }
 
 // The demo has no model yet, so you play it: write what it would return for the next Ask.

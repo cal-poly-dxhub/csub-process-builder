@@ -52,7 +52,7 @@ export function bedrockModel(options: Options): Model {
           system: [{ type: "text", text: system, cache_control: { type: "ephemeral" } }],
           // And the conversation so far, each round.
           ...(older ? { messages: markLast(messages) } : { cache_control: { type: "ephemeral" }, messages }),
-          tools,
+          ...(tools.length && { tools }),
           ...(thinking && { thinking }),
           output_config: { effort: "high" },
         },

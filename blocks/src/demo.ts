@@ -1,6 +1,6 @@
-// For demos only: sample answers for the two made-up examples, so a walkthrough doesn't stop to
-// type. Not part of any process: nothing here is in the JSON, and a process without an entry (the
-// AI's, a new one) gets no Autofill button.
+// For demos only: sample answers behind the Run tab's Autofill button, so a walkthrough doesn't
+// stop to type. Hand-written here for the two made-up examples; any other process gets answers a
+// model makes up (server/samples.ts). Not part of any process: nothing here is in the JSON.
 
 import { PDFDocument, StandardFonts } from "pdf-lib";
 
@@ -14,6 +14,17 @@ async function receipt(): Promise<File> {
   const lines = ["Made-up receipt for the demo", "", "Riverside Bistro", "Dinner, 12 people", "Total: $540.00"];
   lines.forEach((t, i) => page.drawText(t, { x: 40, y: 250 - i * 22, size: i === 0 ? 10 : 14, font }));
   return new File([(await doc.save()) as BlobPart], "receipt.pdf", { type: "application/pdf" });
+}
+
+// Any other upload: a one-page PDF that says what it stands in for.
+export async function madeUpFile(label: string): Promise<File> {
+  const doc = await PDFDocument.create();
+  const page = doc.addPage([400, 200]);
+  const font = await doc.embedFont(StandardFonts.Helvetica);
+  page.drawText("Made up for the demo", { x: 40, y: 150, size: 10, font });
+  page.drawText(label.replace(/[^\x20-\x7e]/g, "").slice(0, 40), { x: 40, y: 120, size: 16, font }); // the font has plain characters only
+  const name = `${label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "file"}.pdf`;
+  return new File([(await doc.save()) as BlobPart], name, { type: "application/pdf" });
 }
 
 // By process id, then by field name, as typed into the form.
