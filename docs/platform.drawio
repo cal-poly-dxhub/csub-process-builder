@@ -1,4 +1,4 @@
-<mxfile host="Electron" pages="6">
+<mxfile host="Electron" pages="7">
   <diagram id="ask" name="1. Using the app">
     <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1500" pageHeight="860" math="0" shadow="0">
       <root>
@@ -704,6 +704,122 @@
         </mxCell>
         <mxCell id="hlt6" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;" value="Arrow: its label is the condition" vertex="1">
           <mxGeometry height="34" width="220" x="1290" y="1180" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+  <diagram id="aws" name="7. On AWS">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1700" pageHeight="960" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="aws-title" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=22;" value="&lt;b&gt;On AWS&lt;/b&gt;" vertex="1">
+          <mxGeometry height="36" width="1400" x="40" y="16" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-sub" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;fontColor=#555555;" value="Proposed (2026-10-19). Streaming as in the SJSU navigator, sign-in as in Minute Maker. Pay per use: close to nothing when idle; Bedrock is the cost, per AI run." vertex="1">
+          <mxGeometry height="26" width="1600" x="40" y="50" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-page" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;fillColor=#F5F5F5;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;" value="&lt;b&gt;The page&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;One web address, in the browser. Your group decides your tabs&lt;/span&gt;" vertex="1">
+          <mxGeometry height="800" width="330" x="40" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-signin" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;" value="&lt;b&gt;Sign in&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Email and password&lt;br&gt;First time: set your own password&lt;br&gt;Forgot password: a code by email&lt;/span&gt;" vertex="1">
+          <mxGeometry height="110" width="290" x="60" y="160" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-build" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;" value="&lt;b&gt;Build&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Builders only&lt;br&gt;&lt;br&gt;Left: the AI, with the process&#39;s documents&lt;br&gt;&lt;br&gt;Right: the diagram. Click a block to edit any of its text. No JSON tab&lt;br&gt;&lt;br&gt;Run tab: test it, with Autofill&lt;br&gt;&lt;br&gt;Publish: it shows in Processes&lt;/span&gt;" vertex="1">
+          <mxGeometry height="280" width="290" x="60" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-procs" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;" value="&lt;b&gt;Processes&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Everyone signed in&lt;br&gt;&lt;br&gt;Every published process. Pick one and run it, one step at a time&lt;br&gt;&lt;br&gt;Builders get both tabs&lt;/span&gt;" vertex="1">
+          <mxGeometry height="200" width="290" x="60" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-publish" edge="1" parent="1" source="aws-build" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;dashed=1;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="aws-procs" value="Publish">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cloud" parent="1" style="points=[[0,0],[1,1]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=13;fontStyle=1;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;strokeColor=#232F3E;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#232F3E;dashed=0;" value="AWS: CSUB&#39;s account (csub-admin), us-west-2. One CDK app" vertex="1">
+          <mxGeometry height="850" width="1250" x="410" y="90" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cognito" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;Cognito&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Invite only, no sign-up page&lt;br&gt;&lt;br&gt;A builder invites someone by email. The email (Minute Maker&#39;s template) has a temporary password; they set their own on first sign-in&lt;br&gt;&lt;br&gt;Group: builders&lt;/span&gt;" vertex="1">
+          <mxGeometry height="200" width="280" x="450" y="140" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cognito-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cognito;fillColor=#DD344C;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="462" y="154" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cf" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;CloudFront&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;/ goes to the page&lt;br&gt;/api/* goes to the Lambda, signed so nothing else can call it&lt;br&gt;Waits 60s between bytes&lt;/span&gt;" vertex="1">
+          <mxGeometry height="150" width="280" x="450" y="410" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cf-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudfront;fillColor=#8C4FFF;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="462" y="424" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-site" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;S3: the page&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;The built app, and config.json with the sign-in ids, written at deploy&lt;/span&gt;" vertex="1">
+          <mxGeometry height="110" width="280" x="450" y="640" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-site-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;fillColor=#7AA116;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="462" y="654" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cdk" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;CDK, in infra/&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Builds all of this. Deploys only when we say&lt;/span&gt;" vertex="1">
+          <mxGeometry height="110" width="280" x="450" y="800" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-cdk-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloud_development_kit;fillColor=#C925D1;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="462" y="814" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-lambda" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;Lambda: api&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Node. Today&#39;s server code, one function&lt;br&gt;&lt;br&gt;Checks the sign-in token and the group on every call&lt;br&gt;&lt;br&gt;AI runs stream back one line per step, with a keepalive every 15s, up to 15 min. If the tab closes, it finishes and saves anyway&lt;br&gt;&lt;br&gt;Hands out signed links for files&lt;br&gt;&lt;br&gt;Invites people (builders only)&lt;/span&gt;" vertex="1">
+          <mxGeometry height="400" width="330" x="850" y="300" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-lambda-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.lambda;fillColor=#ED7100;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="862" y="314" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-logs" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;CloudWatch Logs&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Every call, and each AI run&#39;s steps and cost&lt;/span&gt;" vertex="1">
+          <mxGeometry height="100" width="330" x="850" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-logs-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudwatch_2;fillColor=#E7157B;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="862" y="804" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-db" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;DynamoDB&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;&lt;b&gt;Processes&lt;/b&gt;: one entry per process. Title, office, newest version, published version. The Processes tab lists the published ones in one query&lt;br&gt;&lt;br&gt;&lt;b&gt;Versions&lt;/b&gt;: every save, never changed. The table we have now, plus who saved it&lt;br&gt;&lt;br&gt;&lt;b&gt;Documents&lt;/b&gt;: each file&#39;s name, size, fingerprint and PDF fields&lt;/span&gt;" vertex="1">
+          <mxGeometry height="260" width="380" x="1260" y="200" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-db-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.dynamodb;fillColor=#C925D1;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="1272" y="214" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-docs" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;S3: documents&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Each process&#39;s files. The browser uploads and downloads them with signed links, since files can be 20 MB&lt;/span&gt;" vertex="1">
+          <mxGeometry height="120" width="380" x="1260" y="490" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-docs-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;fillColor=#7AA116;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="1272" y="504" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-bedrock" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;Bedrock&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Claude Sonnet 5.5, US inference profile. The AI editor and the demo Autofill&lt;/span&gt;" vertex="1">
+          <mxGeometry height="100" width="380" x="1260" y="630" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-bedrock-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.bedrock;fillColor=#01A88D;" value="" vertex="1">
+          <mxGeometry height="40" width="40" x="1272" y="644" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-later" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;dashed=1;fillColor=#FAFAFA;align=left;verticalAlign=top;" value="&lt;b&gt;Later&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Campus sign-in into Cognito. A csub.edu email sender (SES). AI steps inside a run. Saved runs. Problem reports&lt;/span&gt;" vertex="1">
+          <mxGeometry height="120" width="380" x="1260" y="790" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-signin" edge="1" parent="1" source="aws-signin" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.375;entryDx=0;entryDy=0;" target="aws-cognito" value="sign in">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-use" edge="1" parent="1" source="aws-page" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.49375;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-cf" value="the page,&lt;br&gt;then /api">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-site" edge="1" parent="1" source="aws-cf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="aws-site" value="page files">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-api" edge="1" parent="1" source="aws-cf" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.4625;entryDx=0;entryDy=0;" target="aws-lambda" value="/api/*,&lt;br&gt;streamed">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-token" edge="1" parent="1" source="aws-lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;dashed=1;exitX=0.5;exitY=0;exitDx=0;exitDy=0;entryX=1;entryY=0.35;entryDx=0;entryDy=0;" target="aws-cognito" value="checks tokens,&lt;br&gt;sends invites">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-db" edge="1" parent="1" source="aws-lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.075;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-db" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-docs" edge="1" parent="1" source="aws-lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.625;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-docs" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-bedrock" edge="1" parent="1" source="aws-lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.95;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="aws-bedrock" value="">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="aws-e-logs" edge="1" parent="1" source="aws-lambda" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" target="aws-logs" value="">
+          <mxGeometry relative="1" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
