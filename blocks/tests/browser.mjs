@@ -58,16 +58,29 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
 
   page.on("dialog", (d) => d.accept(dialogAnswer));
+  // The Build header: the process menu, History, and where the open version stands.
+  const pick = async (id) => {
+    await page.click("#process-button");
+    await page.click(`#process-list .menu-item[data-id="${id}"]`);
+  };
+  const pickVersion = async (n) => {
+    await page.click("#history-button");
+    await page.click(`#history-list .menu-item[data-version="${n}"]`);
+  };
+  const processNames = () => page.$$eval("#process-list .menu-title", (o) => o.map((x) => x.textContent));
+  const versionNames = () => page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.label));
+  const state = () => page.textContent("#state");
+  const openId = () => page.getAttribute("#process-button", "data-id");
   let dialogAnswer = "";
   await page.goto(`${URL}?json`);
   await page.evaluate(() => localStorage.clear());
   await page.reload();
   await page.waitForSelector(".node");
-  await page.selectOption("#process", "student-hire");
+  await pick("student-hire");
   await pause(700);
 
   // Student hire, as loaded.
-  const options = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
+  const options = await processNames();
   check("both examples in the catalog", JSON.stringify(options) === JSON.stringify(["Food for a department event", "Hire a student assistant"]), options.join(" | "));
   check("the catalog is the local file", (await page.textContent("#catalog-where")) === "Catalog: local file");
   const nodes = await page.$$eval(".node", (n) => n.length);
@@ -91,7 +104,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "2-clicked.png") });
 
   // Hospitality.
-  await page.selectOption("#process", "hospitality");
+  await pick("hospitality");
   await pause(700);
   check("hospitality: 13 blocks plus the title oval", (await page.$$eval(".node", (n) => n.length)) === 14);
   check("hospitality: two AI steps", (await page.$$eval(".node.ai", (n) => n.length)) === 2);
@@ -139,8 +152,8 @@ try {
   await page.waitForSelector(".cm-content");
   await pause(800);
   check("reload keeps the edit", (await page.textContent("#status")) === "Broken JSON: fix it to redraw", await page.textContent("#status"));
-  check("reload keeps the process", (await page.$eval("#process", (s) => s.value)) === "hospitality");
-  check("reload says there are unsaved changes", (await page.textContent("#edited")) === "Unsaved changes to v1");
+  check("reload keeps the process", (await openId()) === "hospitality");
+  check("reload says there are unsaved changes", (await state()) === "Unsaved changes to version 1", await state());
   await page.click("#discard");
   await pause(800);
   check("reset puts the example back", (await page.textContent("#status")) === "13 blocks", await page.textContent("#status"));
@@ -259,39 +272,39 @@ try {
   await page.screenshot({ path: path.join(OUT, "7-run-path.png") });
 
   // The catalog: versions, going back, status, a new process.
-  const versionNames = () => page.$$eval("#version option", (o) => o.map((x) => x.textContent));
   await page.click('.tab[data-tab="diagram"]');
   await replace('"title": "Who approves",', '"title": "Who approves it",');
-  check("catalog: an edit shows as unsaved", (await page.textContent("#edited")) === "Unsaved changes to v1" && (await page.textContent("#save")) === "Save as v2");
-  check("publish: not while there are unsaved changes", await page.$eval("#publish", (b) => b.disabled));
+  check("catalog: an edit shows as unsaved, with Save and Discard", (await state()) === "Unsaved changes to version 1" && (await page.getAttribute("#save", "title")) === "Saves it as v2" && (await page.isVisible("#discard")), await state());
+  check("publish: not offered while there are unsaved changes", !(await page.isVisible("#publish")));
   await page.click("#save");
   await pause(500);
   check("catalog: Save makes v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · Saved from the editor", "v1 · published · Hand-written example"]), (await versionNames()).join(" | "));
-  check("catalog: nothing unsaved after saving", (await page.textContent("#edited")) === "");
+  check("catalog: nothing unsaved after saving", !(await state()).startsWith("Unsaved") && !(await page.isVisible("#save")), await state());
   const showBoxes = () => page.$$eval(".node.show", (n) => n.map((x) => x.textContent));
   check("catalog: the diagram shows v2", (await showBoxes()).includes("Card: Who approves it"));
-  check("publish: the examples start published at v1, and v2 can be", (await page.textContent("#publish")) === "Publish v2" && !(await page.$eval("#publish", (b) => b.disabled)), await page.textContent("#publish"));
+  check("publish: the examples start published at v1, and v2 can be", (await page.textContent("#publish")) === "Publish v2" && (await page.isVisible("#publish")) && (await state()) === "Version 2, not published, staff see version 1", await state());
   await page.click("#publish");
   await pause(500);
-  check("publish: v2 is the published one", (await versionNames())[0] === "v2 · published · Saved from the editor" && (await versionNames())[1] === "v1 · Hand-written example" && (await page.textContent("#publish")) === "v2 is published" && (await page.$eval("#publish", (b) => b.disabled)), (await versionNames()).join(" | "));
+  check("publish: v2 is the published one", (await versionNames())[0] === "v2 · published · Saved from the editor" && (await versionNames())[1] === "v1 · Hand-written example" && (await state()) === "Version 2, published" && !(await page.isVisible("#publish")), (await versionNames()).join(" | "));
   const live = await page.evaluate(() => fetch("/api/published").then((r) => r.json()));
   check("publish: the published list has both examples, this one at v2", JSON.stringify(live.map((p) => [p.published.title, p.published.version])) === JSON.stringify([["Food for a department event", 2], ["Hire a student assistant", 1]]), JSON.stringify(live.map((p) => [p.id, p.published.version])));
-  await page.selectOption("#version", "1");
+  await pickVersion(1);
   await pause(700);
-  check("catalog: opening v1 shows v1", (await showBoxes()).includes("Card: Who approves") && (await page.textContent("#save")) === "Save as v3");
-  await page.click("#save");
+  check("catalog: opening v1 shows v1, with Restore", (await showBoxes()).includes("Card: Who approves") && (await state()) === "Viewing version 1, an older one, staff see version 2" && (await page.textContent("#restore")) === "Restore v1", await state());
+  await page.click("#restore");
   await pause(500);
   check("catalog: saving v1 unchanged brings it back as v3", (await versionNames())[0] === "v3 · Brought back v1" && (await showBoxes()).includes("Card: Who approves"), (await versionNames())[0]);
   await replace(text.replace('"title": "Who approves",', '"title": "Approvals",'));
   dialogAnswer = "";
-  await page.selectOption("#version", "2");
+  await pickVersion(2);
   await pause(700);
   check("catalog: switching versions asks before dropping unsaved changes", (await showBoxes()).includes("Card: Who approves it"));
   dialogAnswer = "Travel claim";
+  await page.click("#process-button");
   await page.click("#new");
   await pause(900);
-  const procs = await page.$$eval("#process option", (o) => o.map((x) => x.textContent));
-  check("catalog: a new process", procs.includes("Travel claim") && (await page.$eval("#process", (s) => s.value)) === "travel-claim" && (await page.textContent("#status")) === "1 blocks", `${procs.join(" | ")}, ${await page.textContent("#status")}`);
+  const procs = await processNames();
+  check("catalog: a new process", procs.includes("Travel claim") && (await openId()) === "travel-claim" && (await page.textContent("#status")) === "1 blocks", `${procs.join(" | ")}, ${await page.textContent("#status")}`);
 
   // Demo Autofill on a process with no hand-written answers: made up on the server (the fake here).
   const trip = { id: "travel-claim", title: "Travel claim", start: "trip", blocks: [
@@ -308,7 +321,7 @@ try {
   await page.click('.tab[data-tab="diagram"]');
 
   // The AI tab: this process's documents, a run with the scripted model, the result saved as a draft.
-  await page.selectOption("#process", "hospitality");
+  await pick("hospitality");
   await pause(800);
   await page.click('.left-tab[data-left="ai"]');
   await pause(200);
@@ -322,7 +335,7 @@ try {
   await page.setInputFiles('.ai-panel input[type="file"]', notes);
   await pause(600);
   check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
-  const latestBefore = (await page.$$eval("#version option", (o) => o.map((x) => x.value)))[0];
+  const latestBefore = (await page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.version)))[0];
   check("ai: before a request, a welcome and the default request, ready to send", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")).startsWith("Draft this process from its documents") && !(await page.$eval(".ai-send", (b) => b.disabled)));
   await page.click(".ai-send");
   await page.waitForSelector(".ai-outcome", { timeout: 15000 });
@@ -340,32 +353,35 @@ try {
   const log = await page.$$eval(".ai-log li", (n) => n.map((x) => x.textContent));
   check("ai: it drafts, sees the error, fixes it", log.includes("Wrote the page: 1 error") && log.includes("Changed part of the page: no problems"), log.join(" | "));
   check("ai: what it cost", /tokens in .* About \$\d+\.\d\d at list prices\./.test(await page.textContent(".ai-panel p.small")), await page.textContent(".ai-panel p.small"));
-  const newest = (await page.$$eval("#version option", (o) => o.map((x) => x.textContent)))[0];
+  const newest = (await versionNames())[0];
   check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents. Keep it to a maximum of 15 bloc...`, newest);
   // The title wraps onto two lines in the oval; SVG text joins them without a space.
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
-  check("ai: nothing unsaved after", (await page.textContent("#edited")) === "");
+  check("ai: nothing unsaved after", !(await state()).startsWith("Unsaved"), await state());
   await page.click('.docs li:has-text("notes.md") button');
   await pause(500);
   check("ai: removing a document", (await docLines()).length === 1);
-  await page.selectOption("#process", "student-hire");
+  await pick("student-hire");
   await pause(800);
-  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-welcome h2")) === "Process Assistant" && (await page.textContent(".ai-welcome p")).includes("draft Hire a student assistant") && (await page.inputValue("#ai-request")).startsWith("Draft this process"));
+  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-welcome h2")) === "Process Assistant" && (await page.textContent(".ai-welcome p")) === "I can help synthesize information into helpful, repeatable processes." && (await page.inputValue("#ai-request")).startsWith("Draft this process"));
   await page.screenshot({ path: path.join(OUT, "8-ai.png") });
   await page.click('.left-tab[data-left="json"]');
 
   // The legend's chips line up. Two styles meant for the page (forms, the AI tab) once reached them.
   await page.click('.tab[data-tab="diagram"]');
-  const chips = await page.$$eval(".legend .chip:not(.end)", (c) => c.map((x) => { const r = x.getBoundingClientRect(); return `${r.top}/${r.height}`; }));
-  check("the legend's chips line up", new Set(chips).size === 1, chips.join(" "));
+  await page.click("#key-button");
+  const chips = await page.$$eval(".legend .chip:not(.end)", (c) => c.map((x) => x.getBoundingClientRect().height));
+  check("the Key opens, its chips all one height", chips.length === 6 && chips[0] > 0 && new Set(chips).size === 1, chips.join(" "));
+  await page.keyboard.press("Escape");
+  check("Esc closes the Key", !(await page.isVisible("#key-menu")));
 
   // The page as builders and staff see it: no ?json, so no JSON tab; the AI is the left side.
   await page.goto(URL);
   await page.waitForSelector(".node");
   await pause(500);
   check("page: no JSON tab or editor without ?json", !(await page.isVisible(".left-tabs")) && !(await page.isVisible("#editor")) && (await page.isVisible(".ai-panel")));
-  await page.selectOption("#process", "student-hire");
+  await pick("student-hire");
   await pause(800);
   const field = (p) => `#inspector [data-path='${JSON.stringify(p)}']`;
   const boxAt = async (sel) => {
@@ -384,7 +400,7 @@ try {
   await pause(800);
   const texts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
   check("edit: the diagram follows", texts.includes("Question: How it's paid for"), texts.join(" | "));
-  check("edit: it's an unsaved change", (await page.textContent("#edited")) === "Unsaved changes to v1", await page.textContent("#edited"));
+  check("edit: it's an unsaved change", (await state()) === "Unsaved changes to version 1", await state());
   check("edit: what you typed stays put while the diagram redraws", (await page.inputValue(field(["blocks", 3, "title"]))) === "How it's paid for" && (await page.evaluate(() => document.activeElement?.dataset.path)) === JSON.stringify(["blocks", 3, "title"]));
   await page.fill(field(["blocks", 3, "help"]), "");
   await pause(500);
@@ -411,10 +427,22 @@ try {
 
   await page.click("#save");
   await pause(500);
-  const saved = await page.$$eval("#version option", (o) => o.map((x) => x.textContent));
+  const saved = await versionNames();
   check("edit: Save keeps it as v2", saved[0] === "v2 · Saved from the editor", saved.join(" | "));
   await page.click("#publish");
   await pause(500);
+  check("header: published and up to date, only History to click", (await state()) === "Version 2, published" && (await page.isVisible("#history-button")) && !(await page.isVisible("#publish")) && !(await page.isVisible("#save")), await state());
+  await page.click("#history-button");
+  const meta = await page.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent));
+  check("header: History says who saved each version, and when", meta[0] === "Local user, just now", meta.join(" | "));
+  await page.keyboard.press("Escape");
+  await page.click("#process-button");
+  await page.fill("#process-find", "food");
+  check("header: the process menu finds by name", JSON.stringify(await processNames()) === JSON.stringify(["Food for a department event (AI draft)"]), (await processNames()).join(" | "));
+  const metas = await page.$$eval("#process-list .menu-meta", (n) => n.map((x) => x.textContent));
+  check("header: and says what's published", metas[0] === "Version 2, published", metas.join(" | "));
+  await page.keyboard.press("Escape");
+  check("header: Esc closes it", !(await page.isVisible("#process-menu")));
   await page.screenshot({ path: path.join(OUT, "9-edit.png") });
 
   // The Processes screen: the published ones, a search, and going through one.

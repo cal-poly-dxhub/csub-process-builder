@@ -29,7 +29,7 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
     "div",
     { class: "lib" },
     el("h1", {}, "Processes"),
-    el("p", { class: "lib-lead" }, "Pick what you need to get done. Each one takes you through it a step at a time: what to fill in, who signs, what happens next."),
+    el("p", { class: "lib-lead" }, "Pick what you need to get done."),
     search,
     items,
   );

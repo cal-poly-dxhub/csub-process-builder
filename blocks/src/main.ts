@@ -26,6 +26,7 @@ import { render } from "./render.ts";
 import { renderRun } from "./runview.ts";
 import { sourceProblems, type Doc } from "./sources.ts";
 import { TYPE_NAME, type BlockType } from "./types.ts";
+import { el } from "./ui.ts";
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
 const app = $<HTMLElement>("#app");
@@ -36,13 +37,16 @@ const where = $<HTMLElement>("#where");
 const problemsBox = $<HTMLElement>("#problems");
 const details = $<HTMLElement>("#details");
 const runBox = $<HTMLElement>("#run");
-const processPicker = $<HTMLSelectElement>("#process");
-const versionPicker = $<HTMLSelectElement>("#version");
-const editedLabel = $<HTMLElement>("#edited");
+const processButton = $<HTMLButtonElement>("#process-button");
+const processFind = $<HTMLInputElement>("#process-find");
+const processList = $<HTMLElement>("#process-list");
+const historyList = $<HTMLElement>("#history-list");
+const stateLabel = $<HTMLElement>("#state");
+const notice = $<HTMLElement>("#notice");
 const inspector = $<HTMLElement>("#inspector");
 const measure = canvasMeasure();
 const jsonMode = new URLSearchParams(location.search).has("json");
-app.classList.toggle("json-mode", jsonMode);
+document.body.classList.toggle("json-mode", jsonMode);
 
 // What you typed and which tab you're on are kept in this browser. A run is not.
 const store = {
@@ -99,7 +103,7 @@ const view = new EditorView({
           if (text === loaded.json) edits.clear(processId);
           else edits.set(processId, loaded.version, text);
         }
-        showEdited();
+        showState();
         schedule();
       }
       if (u.selectionSet) followCursor();
@@ -310,7 +314,9 @@ function changeText(path: (string | number)[], value: string | undefined) {
 }
 
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && inspected) closeInspector();
+  if (e.key !== "Escape") return;
+  if (openMenus()) return closeMenus();
+  if (inspected) closeInspector();
 });
 
 // Click a box to edit its text, the title oval for the process's, an arrow for its label. With
@@ -481,8 +487,9 @@ function drawAi() {
 function lock(on: boolean) {
   view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
   app.classList.toggle("locked", on);
-  for (const sel of ["#process", "#version", "#new", "#save", "#discard", "#publish"]) ($(sel) as HTMLButtonElement).disabled = on;
-  if (!on) showEdited();
+  processButton.disabled = on;
+  closeMenus();
+  showState();
   drawInspector();
 }
 
@@ -527,7 +534,10 @@ async function runAi(request: string) {
   ai.running = false;
   aiStop = null;
   lock(false);
-  if (saved !== undefined && processId === id) await open(id, saved);
+  if (saved !== undefined && processId === id) {
+    await open(id, saved);
+    await refreshProcesses();
+  }
   else if (edited() && loaded) edits.set(processId, loaded.version, view.state.doc.toString());
   drawAi();
 }
@@ -586,24 +596,89 @@ function edited(): boolean {
   return !!loaded && view.state.doc.toString() !== loaded.json;
 }
 
-function showEdited() {
+// The Build header: where the open version stands, and only the buttons that apply to that.
+const buttons = {
+  history: $<HTMLButtonElement>("#history-button"),
+  latest: $<HTMLButtonElement>("#latest"),
+  discard: $<HTMLButtonElement>("#discard"),
+  save: $<HTMLButtonElement>("#save"),
+  restore: $<HTMLButtonElement>("#restore"),
+  publish: $<HTMLButtonElement>("#publish"),
+};
+
+function showState() {
   const latest = versions[0]?.version ?? 0;
-  const on = edited();
-  editedLabel.textContent = on ? `Unsaved changes to v${loaded?.version}` : "";
-  ($("#save") as HTMLButtonElement).textContent = `Save as v${latest + 1}`;
-  ($("#save") as HTMLButtonElement).disabled = !on && loaded?.version === latest;
-  ($("#discard") as HTMLButtonElement).disabled = !on;
-  // Publish is for a saved version, so not while there are unsaved changes.
-  const publish = $<HTMLButtonElement>("#publish");
   const live = proc?.published?.version;
-  publish.textContent = loaded && live === loaded.version ? `v${live} is published` : `Publish v${loaded?.version ?? ""}`;
-  publish.disabled = on || !loaded || live === loaded.version;
-  publish.title = live ? `The Processes screen runs v${live}. Publishing replaces it.` : "Nothing is published yet. Publishing puts it on the Processes screen.";
+  const n = loaded?.version ?? 0;
+  const busy = app.classList.contains("locked");
+  let text: string;
+  let tone: string;
+  let shown: (keyof typeof buttons)[];
+  let sub = "";
+  if (busy) [text, tone, shown] = ["The assistant is editing...", "busy", []];
+  else if (edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["history", "discard", "save"]];
+  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["history", "latest", "restore"]];
+  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", ["history"]];
+  else [text, tone, shown] = [`Version ${n}, not published`, "draft", ["history", "publish"]];
+  if (!busy && live && live !== n) sub = `Staff see version ${live}`;
+  stateLabel.className = `state ${tone}`;
+  stateLabel.replaceChildren(...(busy ? [el("span", { class: "spin" })] : []), text, ...(sub ? [el("span", { class: "state-sub" }, `, ${sub.toLowerCase()}`)] : []));
+  for (const [key, b] of Object.entries(buttons)) b.hidden = !shown.includes(key as keyof typeof buttons);
+  buttons.save.title = `Saves it as v${latest + 1}`;
+  buttons.restore.textContent = `Restore v${n}`;
+  buttons.restore.title = `Saves v${n} again, as v${latest + 1}`;
+  buttons.publish.textContent = `Publish v${n}`;
+  buttons.publish.title = live ? `Staff see v${live} now. Publishing gives them v${n}.` : "Puts it on the Processes screen.";
+  processTitle.textContent = loaded?.title ?? proc?.title ?? "";
+  processButton.dataset.id = processId;
 }
+const processTitle = $<HTMLElement>("#process-title");
 
 function fail(e: unknown) {
-  status.textContent = (e as Error).message;
-  status.classList.add("bad");
+  notice.textContent = (e as Error).message;
+}
+const clearNotice = () => (notice.textContent = "");
+
+// Small popovers under a button: the process menu, History, the diagram's Key. One open at a time.
+const menus: { button: HTMLButtonElement; menu: HTMLElement }[] = [];
+const openMenus = () => menus.some((m) => !m.menu.hidden);
+function closeMenus() {
+  for (const m of menus) {
+    m.menu.hidden = true;
+    m.button.setAttribute("aria-expanded", "false");
+  }
+}
+function popover(button: HTMLButtonElement, menu: HTMLElement, opened?: () => void) {
+  menus.push({ button, menu });
+  button.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const opening = menu.hidden;
+    closeMenus();
+    if (!opening) return;
+    menu.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    opened?.();
+  });
+}
+document.addEventListener("click", (e) => {
+  if (!(e.target as Element).closest(".menu")) closeMenus();
+});
+popover(processButton, $("#process-menu"), () => {
+  processFind.value = "";
+  showProcesses();
+  processFind.focus();
+});
+popover(buttons.history, $("#history-menu"), () => historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" }));
+popover($("#key-button"), $("#key-menu"));
+processFind.addEventListener("input", showProcesses);
+
+// 2026-10-19T16:20Z -> "just now", "5 min ago", "3 h ago", "Oct 6"
+function ago(iso: string): string {
+  const s = (Date.now() - new Date(iso).getTime()) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.floor(s / 60)} min ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
+  return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
 
 async function refreshVersions() {
@@ -613,17 +688,71 @@ async function refreshVersions() {
 
 function showVersions() {
   const live = proc?.published?.version;
-  versionPicker.replaceChildren(
-    ...versions.map((v) => new Option(`v${v.version}${v.version === live ? " · published" : ""} · ${v.note}`, String(v.version), false, v.version === loaded?.version)),
+  historyList.replaceChildren(
+    ...versions.map((v) =>
+      el(
+        "li",
+        {},
+        el(
+          "button",
+          {
+            type: "button",
+            class: `menu-item${v.version === loaded?.version ? " on" : ""}`,
+            "data-version": v.version,
+            "data-label": `v${v.version}${v.version === live ? " · published" : ""} · ${v.note}`,
+            onclick: () => pickVersion(v.version),
+          },
+          el("span", { class: "menu-title" }, el("strong", {}, `v${v.version}`), ` ${v.note}`, v.version === live ? el("span", { class: "badge" }, "Published") : null),
+          el("span", { class: "menu-meta" }, `${v.savedBy}, ${ago(v.savedAt)}`),
+        ),
+      ),
+    ),
   );
-  showEdited();
+  showState();
 }
 
-async function refreshProcesses(select = processId, made?: { id: string; title: string }) {
-  const list = await api.list();
+function pickVersion(n: number) {
+  closeMenus();
+  if (n === loaded?.version) return;
+  if (edited() && !confirm(`Discard your unsaved changes to v${loaded?.version}?`)) return;
+  edits.clear(processId);
+  open(processId, n).catch(fail);
+}
+
+let processes: Process[] = [];
+async function refreshProcesses(made?: { id: string; title: string }) {
+  processes = await api.list();
   // The list can lag a moment behind a process just made; it's added here so it can be picked.
-  if (made && !list.some((p) => p.id === made.id)) list.push({ ...made } as Process);
-  processPicker.replaceChildren(...list.map((p) => new Option(p.title, p.id, false, p.id === select)));
+  if (made && !processes.some((p) => p.id === made.id)) processes.push({ ...made } as Process);
+  showProcesses();
+}
+
+function showProcesses() {
+  const words = processFind.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const shown = processes.filter((p) => words.every((w) => p.title.toLowerCase().includes(w)));
+  processList.replaceChildren(
+    ...shown.map((p) =>
+      el(
+        "li",
+        {},
+        el(
+          "button",
+          {
+            type: "button",
+            class: `menu-item${p.id === processId ? " on" : ""}`,
+            "data-id": p.id,
+            onclick: () => {
+              closeMenus();
+              if (p.id !== processId) open(p.id).catch(fail);
+            },
+          },
+          el("span", { class: "menu-title" }, p.title),
+          el("span", { class: "menu-meta" }, p.published ? `Version ${p.published.version}, published` : "Not published"),
+        ),
+      ),
+    ),
+    ...(shown.length ? [] : [el("li", { class: "menu-empty" }, "No process by that name")]),
+  );
 }
 
 // Open a process at a version (its latest by default). An unsaved edit of that version comes back.
@@ -640,63 +769,59 @@ async function open(id: string, version?: number) {
   const edit = edits.get(id);
   setText(edit && edit.version === loaded.version ? edit.text : loaded.json);
   fitNext = true;
+  clearNotice();
   showVersions();
+  showProcesses();
   drawAi();
   update();
   warmSamples();
 }
 
-processPicker.addEventListener("change", () => open(processPicker.value).catch(fail));
-
-versionPicker.addEventListener("change", () => {
-  if (edited() && !confirm(`Discard your unsaved changes to v${loaded?.version}?`)) {
-    versionPicker.value = String(loaded?.version);
-    return;
-  }
-  edits.clear(processId);
-  open(processId, Number(versionPicker.value)).catch(fail);
-});
-
-// Save makes a new version from what's in the editor. Saving an old version unchanged brings it back.
-$("#save").addEventListener("click", async () => {
+// Save makes a new version from what's in the editor. Restore saves an older version, unchanged,
+// as the newest.
+async function save() {
   if (!loaded) return;
   try {
-    const latest = versions[0].version;
     const note = edited() ? "Saved from the editor" : `Brought back v${loaded.version}`;
     loaded = await api.save(processId, view.state.doc.toString(), note);
     edits.clear(processId);
+    clearNotice();
     await refreshProcesses();
     await refreshVersions();
-    status.textContent = `Saved v${loaded.version} (was v${latest})`;
   } catch (e) {
     fail(e);
   }
-});
+}
+buttons.save.addEventListener("click", save);
+buttons.restore.addEventListener("click", save);
+buttons.latest.addEventListener("click", () => pickVersion(versions[0].version));
 
-// Publish: this version is the one the Processes tab lists and runs.
-$("#publish").addEventListener("click", async () => {
+// Publish: this version is the one the Processes screen lists and runs.
+buttons.publish.addEventListener("click", async () => {
   if (!loaded || edited()) return;
   try {
     proc = await api.publish(processId, loaded.version);
+    clearNotice();
     showVersions();
-    status.textContent = `Published v${loaded.version}`;
+    await refreshProcesses();
   } catch (e) {
     fail(e);
   }
 });
 
-$("#discard").addEventListener("click", () => {
+buttons.discard.addEventListener("click", () => {
   if (!loaded) return;
   edits.clear(processId);
   setText(loaded.json);
 });
 
 $("#new").addEventListener("click", async () => {
+  closeMenus();
   const name = prompt("Name of the new process, like \"Travel claim\"");
   if (!name?.trim()) return;
   try {
     const v = await api.create(name);
-    await refreshProcesses(v.id, v);
+    await refreshProcesses(v);
     await open(v.id);
   } catch (e) {
     fail(e);
@@ -732,10 +857,12 @@ setLeft(left);
     const label = $<HTMLElement>("#catalog-where");
     label.textContent = where.catalog.startsWith("DynamoDB") ? "Catalog: DynamoDB" : "Catalog: local file";
     label.title = `${where.catalog}. AI model: ${where.model}`;
-    $<HTMLElement>("#who").textContent = where.user;
+    const who = $<HTMLElement>("#who");
+    who.textContent = where.user.split(/\s+/).map((w) => w[0]?.toUpperCase() ?? "").join("").slice(0, 2);
+    who.title = where.user;
     const first = list.find((p) => p.id === store.get("process")) ?? list[0];
     if (!first) return fail(new Error("The catalog is empty"));
-    await refreshProcesses(first.id);
+    processes = list;
     await open(first.id);
   } catch (e) {
     fail(e);

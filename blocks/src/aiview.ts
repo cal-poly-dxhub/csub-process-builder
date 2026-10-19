@@ -110,7 +110,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
         { class: "ai-welcome" },
         el("span", { class: "ai-avatar" }, icon("mark")),
         el("h2", {}, "Process Assistant"),
-        el("p", {}, `I can draft ${s.title || "this process"} from its documents, change any part of it, and check every path as I go. When I'm done, I save a new version.`),
+        el("p", {}, "I can help synthesize information into helpful, repeatable processes."),
         el(
           "div",
           { class: "ai-suggestions" },

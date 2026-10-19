@@ -13,26 +13,45 @@
       <button type="button" role="tab" class="screen-tab" data-screen="build">Build</button>
       <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
     </nav>
-    <span id="catalog-where" class="top-note" title="Where the catalog is"></span>
+    <span id="catalog-where" class="top-note dev-only" title="Where the catalog is"></span>
     <span id="who" class="who"></span>
   </header>
   <main id="app" class="screen">
+    <!-- Which process, where it stands, and the one or two things to do about it. -->
+    <header class="build-head">
+      <div class="pop">
+        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Switch process">
+          <span id="process-title"></span><span class="chev" aria-hidden="true"></span>
+        </button>
+        <div id="process-menu" class="menu process-menu" hidden>
+          <input id="process-find" type="search" class="menu-find" placeholder="Find a process" aria-label="Find a process">
+          <ul id="process-list" class="menu-list"></ul>
+          <button id="new" type="button" class="menu-new">New process</button>
+        </div>
+      </div>
+      <span id="state" class="state"></span>
+      <span id="notice" class="notice" role="alert"></span>
+      <div class="head-actions">
+        <div class="pop">
+          <button id="history-button" type="button" aria-haspopup="true" aria-expanded="false" title="Every saved version">History</button>
+          <div id="history-menu" class="menu history-menu" hidden>
+            <p class="menu-head">Versions, newest first</p>
+            <ul id="history-list" class="menu-list"></ul>
+          </div>
+        </div>
+        <button id="latest" type="button">Back to latest</button>
+        <button id="discard" type="button" title="Put back the version you opened">Discard</button>
+        <button id="save" type="button" class="primary">Save</button>
+        <button id="restore" type="button" class="primary">Restore</button>
+        <button id="publish" type="button" class="primary">Publish</button>
+      </div>
+    </header>
     <section class="pane left">
-      <header class="bar catalog">
-        <select id="process" title="The process"></select>
-        <select id="version" title="Its versions, newest first"></select>
-        <button id="new" type="button" title="Start a new process">New process</button>
-      </header>
-      <header class="bar editbar">
+      <header class="bar editbar dev-only">
         <div class="tabs left-tabs" role="tablist">
           <button type="button" role="tab" class="tab left-tab" data-left="ai">Assistant</button>
           <button type="button" role="tab" class="tab left-tab" data-left="json">JSON</button>
         </div>
-        <button id="save" type="button" title="Save what's in the editor as a new version">Save</button>
-        <button id="discard" type="button" title="Put back the version you opened">Discard changes</button>
-        <button id="publish" type="button" class="primary">Publish</button>
-        <span id="edited" class="edited"></span>
-        <span id="status" class="status"></span>
       </header>
       <div id="editor" class="for-json"></div>
       <div id="problems" class="problems for-json"></div>
@@ -45,17 +64,22 @@
           <button type="button" role="tab" class="tab" data-tab="diagram">Diagram</button>
           <button type="button" role="tab" class="tab" data-tab="run">Run</button>
         </div>
-        <div class="legend for-diagram">
-          <span class="chip question">Question</span>
-          <span class="chip fields">Fields</span>
-          <span class="chip show">Info, Card, File, Link</span>
-          <span class="chip fill">Fill form</span>
-          <span class="chip ai">AI step</span>
-          <span class="chip end">End</span>
-          <span class="chip missing">Mistake</span>
-        </div>
         <span id="where" class="status for-run"></span>
         <div class="actions">
+          <div class="pop for-diagram">
+            <button id="key-button" type="button" aria-haspopup="true" aria-expanded="false" title="What the colors mean">Key</button>
+            <div id="key-menu" class="menu key-menu" hidden>
+              <div class="legend">
+                <span class="chip question">Question</span>
+                <span class="chip fields">Fields</span>
+                <span class="chip show">Info, Card, File, Link</span>
+                <span class="chip fill">Fill form</span>
+                <span class="chip ai">AI step</span>
+                <span class="chip end">End</span>
+                <span class="chip missing">Mistake</span>
+              </div>
+            </div>
+          </div>
           <button id="fit" type="button" class="for-diagram" title="Fit the diagram to the panel">Fit</button>
           <button id="back" type="button" class="for-run" title="Undo the last answer">Back</button>
           <button id="restart" type="button" class="for-run" title="Empty the notebook">Start over</button>
@@ -63,6 +87,7 @@
       </header>
       <div class="stage">
         <svg id="diagram" class="for-diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+        <span id="status" class="diagram-status for-diagram"></span>
         <aside id="inspector" class="inspector for-diagram" hidden></aside>
         <div id="run" class="run for-run"></div>
       </div>
