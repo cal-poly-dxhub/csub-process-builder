@@ -7,7 +7,7 @@ import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { renderAi, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
+import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
 import { api, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
 import { renderDetails } from "./details.ts";
@@ -345,7 +345,8 @@ document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("c
 
 let left = store.get("left") === "ai" ? "ai" : "json";
 const aiBox = $<HTMLElement>("#ai");
-let ai: AiState = { title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "" };
+const freshAi = (): AiState => ({ title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "", open: { questions: false, steps: false } });
+let ai: AiState = freshAi();
 let aiStop: AbortController | null = null;
 
 function setLeft(next: string) {
@@ -393,10 +394,15 @@ function lock(on: boolean) {
 async function runAi(request: string) {
   if (!loaded || ai.running) return;
   const id = processId;
-  ai = { ...ai, request: request.trim() || DEFAULT_REQUEST, running: true, log: [], summary: "", usage: undefined, cost: undefined };
+  ai = { ...freshAi(), request: request.trim() || DEFAULT_REQUEST, running: true, startedAt: Date.now() };
   aiStop = new AbortController();
   lock(true);
   drawAi();
+  // The clock while it works; only the time changes, so only the time is redrawn.
+  const tick = setInterval(() => {
+    const t = aiBox.querySelector(".ai-elapsed");
+    if (t) t.textContent = clock(Date.now() - ai.startedAt!);
+  }, 1000);
   let saved: number | undefined;
   try {
     const res = await fetch(`/api/processes/${encodeURIComponent(id)}/ai`, {
@@ -419,8 +425,10 @@ async function runAi(request: string) {
     }
   } catch (e) {
     const stopped = (e as Error).name === "AbortError";
-    ai.log.push({ kind: "error", text: stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message });
+    ai.trouble = stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message;
   }
+  clearInterval(tick);
+  ai.seconds ??= (Date.now() - ai.startedAt!) / 1000;
   ai.running = false;
   aiStop = null;
   lock(false);
@@ -449,17 +457,21 @@ function onAiEvent(e: AiEvent): number | undefined {
     const what = e.tool === "write_json" ? "Wrote the page" : "Changed part of the page";
     const left = e.errors || warnings ? [e.errors && plural(e.errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(", ") : "no problems";
     ai.log.push({ kind: "edit", text: `${what}: ${left}` });
+    ai.problems = { errors: e.errors, warnings };
   }
   if (e.type === "refused") ai.log.push({ kind: "refused", text: `An edit didn't apply: ${e.reason}` });
   if (e.type === "usage") {
     ai.usage = e.usage;
     ai.cost = e.cost;
   }
-  if (e.type === "error") ai.log.push({ kind: "error", text: e.message });
+  if (e.type === "error") ai.trouble = e.message;
   if (e.type === "done") {
+    const { remark } = splitSummary(e.summary);
+    if (remark) ai.log.push({ kind: "note", text: remark });
     ai.summary = e.summary;
-    if (e.stoppedEarly) ai.log.push({ kind: "error", text: `Stopped early: ${e.stoppedEarly}` });
-    ai.log.push({ kind: "done", text: e.version ? `Saved as v${e.version}` : "No changes to save" });
+    ai.seconds = (Date.now() - ai.startedAt!) / 1000;
+    if (e.stoppedEarly) ai.trouble = `Stopped early: ${e.stoppedEarly}`;
+    ai.result = e.version ? `Saved as v${e.version}` : "No changes to save";
     drawAi();
     return e.version;
   }
@@ -510,7 +522,7 @@ async function refreshProcesses(select = processId) {
 async function open(id: string, version?: number) {
   if (id !== processId) {
     notebook = [];
-    ai = { title: "", docs: [], request: DEFAULT_REQUEST, running: false, log: [], summary: "" };
+    ai = freshAi();
   }
   processId = id;
   store.set("process", id);
