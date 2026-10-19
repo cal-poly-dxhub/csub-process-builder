@@ -177,13 +177,14 @@ try {
   const required = await page.$$eval(".now .msg", (n) => n.map((x) => x.textContent));
   check("run: empty fields are refused", required.length === 2 && required.every((m) => m === "Required"), required.join(" | "));
   check("run: a refused answer adds no line", (await lines()).length === 1);
+  check("run: the made-up examples get a small Autofill button", (await page.textContent(".now .demo-fill")) === "Autofill (demo)");
   await page.selectOption("#f-funding", "state");
   await page.selectOption("#f-items", "food");
   await page.click(".now button.primary");
   await pause(200);
-  const upload = path.join(OUT, "receipt.pdf");
-  fs.writeFileSync(upload, "%PDF-1.4 made up");
-  await page.setInputFiles("#f-receipt", upload);
+  await page.click(".now .demo-fill");
+  await pause(300);
+  check("run: Autofill picks a made-up receipt, without sending the form", (await page.$eval("#f-receipt", (i) => i.files[0]?.name)) === "receipt.pdf" && (await where()) === "Waiting at Fields: Receipt or quote", await where());
   await page.click(".now button.primary");
   await pause(200);
   check("run: an AI step waits for you to play the model", (await where()) === "Waiting at AI step: Read the receipt", await where());

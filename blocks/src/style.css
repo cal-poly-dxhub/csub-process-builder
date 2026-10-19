@@ -177,6 +177,8 @@ a.button, .now button, .card button {
   cursor: pointer;
 }
 a.button:hover, .now button:hover { border-color: var(--muted); }
+.now button.demo-fill { margin-left: auto; align-self: center; padding: 2px 8px; font-size: 11px; color: var(--muted); background: transparent; border: 1px dashed var(--line); border-radius: 4px; }
+.now button.demo-fill:hover { color: var(--ink); border-color: var(--muted); }
 .now button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
 .now {
   border: 2px solid var(--blue);

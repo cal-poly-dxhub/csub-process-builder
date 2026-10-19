@@ -10,6 +10,7 @@ import { basicSetup, EditorView } from "codemirror";
 import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
 import { api, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
+import { samplesFor } from "./demo.ts";
 import { renderDetails } from "./details.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
 import { canvasMeasure, layout, type Placed } from "./layout.ts";
@@ -163,6 +164,7 @@ function refreshRun() {
       uploads.set(key, file);
       return { file: file.name, size: file.size, type: file.type, key };
     },
+    samples: samplesFor(processId),
   });
   renderDetails(details, process, current, notebook);
   ($("#back") as HTMLButtonElement).disabled = current.used === 0;
