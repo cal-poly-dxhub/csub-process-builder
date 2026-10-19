@@ -137,7 +137,7 @@
     </mxGraphModel>
   </diagram>
   <diagram id="process" name="3. What a process is">
-    <mxGraphModel dx="1476" dy="750" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1300" pageHeight="600" math="0" shadow="0">
+    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1300" pageHeight="600" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -709,15 +709,12 @@
     </mxGraphModel>
   </diagram>
   <diagram id="aws" name="7. On AWS">
-    <mxGraphModel grid="1" page="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" pageScale="1" pageWidth="1700" pageHeight="960" math="0" shadow="0">
+    <mxGraphModel dx="1283" dy="652" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="1700" pageHeight="960" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
         <mxCell id="aws-title" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=22;" value="&lt;b&gt;On AWS&lt;/b&gt;" vertex="1">
           <mxGeometry height="36" width="1400" x="40" y="16" as="geometry" />
-        </mxCell>
-        <mxCell id="aws-sub" parent="1" style="text;html=1;whiteSpace=wrap;align=left;verticalAlign=middle;fontSize=13;fontSize=12;fontColor=#555555;" value="Proposed (2026-10-19). Streaming as in the SJSU navigator, sign-in as in Minute Maker. Pay per use: close to nothing when idle; Bedrock is the cost, per AI run." vertex="1">
-          <mxGeometry height="26" width="1600" x="40" y="50" as="geometry" />
         </mxCell>
         <mxCell id="aws-page" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;fillColor=#F5F5F5;verticalAlign=top;align=left;spacingLeft=14;spacingTop=8;" value="&lt;b&gt;The page&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;One web address, in the browser. Your group decides your tabs&lt;/span&gt;" vertex="1">
           <mxGeometry height="800" width="330" x="40" y="90" as="geometry" />
@@ -737,8 +734,8 @@
         <mxCell id="aws-cloud" parent="1" style="points=[[0,0],[1,1]];outlineConnect=0;gradientColor=none;html=1;whiteSpace=wrap;fontSize=13;fontStyle=1;shape=mxgraph.aws4.group;grIcon=mxgraph.aws4.group_aws_cloud_alt;strokeColor=#232F3E;fillColor=none;verticalAlign=top;align=left;spacingLeft=30;fontColor=#232F3E;dashed=0;" value="AWS: CSUB&#39;s account (csub-admin), us-west-2. One CDK app" vertex="1">
           <mxGeometry height="850" width="1250" x="410" y="90" as="geometry" />
         </mxCell>
-        <mxCell id="aws-cognito" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;Cognito&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Invite only, no sign-up page&lt;br&gt;&lt;br&gt;A builder invites someone by email. The email (Minute Maker&#39;s template) has a temporary password; they set their own on first sign-in&lt;br&gt;&lt;br&gt;Group: builders&lt;/span&gt;" vertex="1">
-          <mxGeometry height="200" width="280" x="450" y="140" as="geometry" />
+        <mxCell id="aws-cognito" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;Cognito&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Invite only, no sign-up page&lt;br&gt;&lt;br&gt;A builder invites someone by email. The email has a temporary password; they set their own on first sign-in&lt;br&gt;&lt;br&gt;Group: builders&lt;/span&gt;" vertex="1">
+          <mxGeometry height="200" width="280" x="440" y="140" as="geometry" />
         </mxCell>
         <mxCell id="aws-cognito-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cognito;fillColor=#DD344C;" value="" vertex="1">
           <mxGeometry height="40" width="40" x="462" y="154" as="geometry" />
@@ -773,13 +770,13 @@
         <mxCell id="aws-logs-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudwatch_2;fillColor=#E7157B;" value="" vertex="1">
           <mxGeometry height="40" width="40" x="862" y="804" as="geometry" />
         </mxCell>
-        <mxCell id="aws-db" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;DynamoDB&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;&lt;b&gt;Processes&lt;/b&gt;: one entry per process. Title, office, newest version, published version. The Processes tab lists the published ones in one query&lt;br&gt;&lt;br&gt;&lt;b&gt;Versions&lt;/b&gt;: every save, never changed. The table we have now, plus who saved it&lt;br&gt;&lt;br&gt;&lt;b&gt;Documents&lt;/b&gt;: each file&#39;s name, size, fingerprint and PDF fields&lt;/span&gt;" vertex="1">
+        <mxCell id="aws-db" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;DynamoDB: one table, grouped by process&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Every row sits under its process id:&lt;br&gt;&lt;br&gt;&lt;b&gt;process&lt;/b&gt;: the list entry. Title, office, newest version, published version&lt;br&gt;&lt;br&gt;&lt;b&gt;v#0001, v#0002...&lt;/b&gt;: each saved version. The JSON, note, the documents&#39; fingerprints, who saved it. Never changed&lt;br&gt;&lt;br&gt;&lt;b&gt;doc#form-105.pdf&lt;/b&gt;: each document. Size, fingerprint, PDF fields, where it is in S3&lt;br&gt;&lt;br&gt;Opening a process is one query. A published index lists the Processes tab in one query&lt;/span&gt;" vertex="1">
           <mxGeometry height="260" width="380" x="1260" y="200" as="geometry" />
         </mxCell>
         <mxCell id="aws-db-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.dynamodb;fillColor=#C925D1;" value="" vertex="1">
           <mxGeometry height="40" width="40" x="1272" y="214" as="geometry" />
         </mxCell>
-        <mxCell id="aws-docs" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;S3: documents&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;Each process&#39;s files. The browser uploads and downloads them with signed links, since files can be 20 MB&lt;/span&gt;" vertex="1">
+        <mxCell id="aws-docs" parent="1" style="rounded=1;arcSize=6;whiteSpace=wrap;html=1;fontSize=13;spacing=10;fillColor=#FFFFFF;strokeColor=#666666;align=left;verticalAlign=top;spacingLeft=62;spacingTop=6;" value="&lt;b&gt;S3: documents&lt;/b&gt;&lt;br&gt;&lt;span style=&quot;font-size:12px&quot;&gt;The files, filed by process: docs/student-hire/form-105.pdf. The browser uploads and downloads them with signed links, since files can be 20 MB&lt;/span&gt;" vertex="1">
           <mxGeometry height="120" width="380" x="1260" y="490" as="geometry" />
         </mxCell>
         <mxCell id="aws-docs-icon" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;strokeColor=#ffffff;dashed=0;html=1;aspect=fixed;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.s3;fillColor=#7AA116;" value="" vertex="1">
