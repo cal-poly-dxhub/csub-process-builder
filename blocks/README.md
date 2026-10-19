@@ -6,10 +6,12 @@ The building blocks every process is made of. `process.schema.json` defines the 
 npm install
 aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-admin, us-west-2)
 npm run setup      # once: creates the catalog table if it isn't there
+npm run move-catalog                 # once: copies the old one-item-per-version table into it
 npm run dev        # the demo at http://localhost:5173: JSON on the left; Diagram and Run tabs on the right
 BLOCKS_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
 BLOCKS_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
 npm test           # checker, model and layout
+BLOCKS_TEST_DYNAMO=1 npm test        # also the catalog checks on a throwaway DynamoDB table
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 npm run eval                                                            # the baseline eval, below
@@ -34,13 +36,13 @@ npm run eval -- --compare                                               # every 
 | `src/main.ts` | The demo page |
 | `src/api.ts` | The page's calls to the local server |
 | `server/api.ts` | The local server's API, inside `npm run dev`: the catalog and each process's documents |
-| `server/catalog.ts` | Every process, every version: the DynamoDB table, or a local file offline |
-| `server/docs.ts` | Each process's documents, kept together in `.data/docs/<process id>/` (not in git) |
+| `server/catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
+| `server/docs.ts` | Each process's document files, kept together in `.data/docs/<process id>/` (not in git) |
 | `server/agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
 | `server/prompt.ts` | The instructions it works from, with the schema |
 | `server/model.ts` | Claude on Bedrock, or the scripted fake |
 | `src/aiview.ts` | The AI tab |
-| `examples/` | Student hire and hospitality, made up; seeded into an empty catalog |
+| `examples/` | Student hire and hospitality, made up; seeded, published, into an empty catalog |
 | `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
 | `examples/sources/` | Made-up documents the eval drafts student hire from |
 | `scripts/eval.ts` | The baseline eval |
@@ -79,11 +81,20 @@ written in it, so the checker enforces them:
 - Every formula parses, uses only answers and facts that exist, with the right types, and comes
   out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact
 
-**The catalog.** One item per process version, keyed by process id and version number, in the
-DynamoDB table `admin-assistant-processes`. The item holds the process JSON (tree, title,
-description, example questions), its owner, a note on what saved it, and the names and
-fingerprints of the process's documents at that moment. Versions never change. Save makes a new
-version; going back is opening an old one and saving it.
+**The catalog.** One DynamoDB table, `admin-assistant-catalog`, with everything filed under its
+process id (docs/platform.drawio, page 7):
+
+| id | row | |
+|---|---|---|
+| student-hire | `process` | The list entry: title, owner, newest version, and the published one |
+| student-hire | `v#000012` | A version: the JSON, a note on what saved it, its documents' names and fingerprints, who saved it |
+| student-hire | `doc#form-105.pdf` | A document's record: size, fingerprint, PDF fields. The file is in `.data/docs/` (S3 later) |
+
+Opening a process is one query. The `processes` index holds only the `process` rows, so the list
+is one query too. Versions never change: Save makes a new one, and going back is opening an old one
+and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
+lists those. Until there's a sign-in, who saved or published is `BLOCKS_USER` (default "Local
+user"). The old table, `admin-assistant-processes`, is left as it was by `npm run move-catalog`.
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the

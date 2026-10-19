@@ -8,7 +8,7 @@ import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
-import { api, type Version, type VersionInfo } from "./api.ts";
+import { api, type Process, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
 import { samplesFor, type Sample } from "./demo.ts";
 import { renderDetails } from "./details.ts";
@@ -49,6 +49,7 @@ const store = {
 let processId = "";
 let loaded: Version | null = null;
 let versions: VersionInfo[] = [];
+let proc: Process | null = null; // the open process's list entry: newest and published version
 let docs: Doc[] = [];
 let setting = false; // true while the page itself puts text in the editor
 
@@ -421,7 +422,7 @@ function drawAi() {
 function lock(on: boolean) {
   view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
   app.classList.toggle("locked", on);
-  for (const sel of ["#process", "#version", "#new", "#save", "#discard"]) ($(sel) as HTMLButtonElement).disabled = on;
+  for (const sel of ["#process", "#version", "#new", "#save", "#discard", "#publish"]) ($(sel) as HTMLButtonElement).disabled = on;
   if (!on) showEdited();
 }
 
@@ -532,6 +533,12 @@ function showEdited() {
   ($("#save") as HTMLButtonElement).textContent = `Save as v${latest + 1}`;
   ($("#save") as HTMLButtonElement).disabled = !on && loaded?.version === latest;
   ($("#discard") as HTMLButtonElement).disabled = !on;
+  // Publish is for a saved version, so not while there are unsaved changes.
+  const publish = $<HTMLButtonElement>("#publish");
+  const live = proc?.published?.version;
+  publish.textContent = loaded && live === loaded.version ? `v${live} is published` : `Publish v${loaded?.version ?? ""}`;
+  publish.disabled = on || !loaded || live === loaded.version;
+  publish.title = live ? `The Processes tab runs v${live}. Publishing replaces it.` : "Nothing is published yet. Publishing puts it in the Processes tab.";
 }
 
 function fail(e: unknown) {
@@ -540,15 +547,22 @@ function fail(e: unknown) {
 }
 
 async function refreshVersions() {
-  versions = await api.versions(processId);
+  ({ versions, process: proc } = await api.open(processId));
+  showVersions();
+}
+
+function showVersions() {
+  const live = proc?.published?.version;
   versionPicker.replaceChildren(
-    ...versions.map((v) => new Option(`v${v.version} · ${v.note}`, String(v.version), false, v.version === loaded?.version)),
+    ...versions.map((v) => new Option(`v${v.version}${v.version === live ? " · published" : ""} · ${v.note}`, String(v.version), false, v.version === loaded?.version)),
   );
   showEdited();
 }
 
-async function refreshProcesses(select = processId) {
+async function refreshProcesses(select = processId, made?: { id: string; title: string }) {
   const list = await api.list();
+  // The list can lag a moment behind a process just made; it's added here so it can be picked.
+  if (made && !list.some((p) => p.id === made.id)) list.push({ ...made } as Process);
   processPicker.replaceChildren(...list.map((p) => new Option(p.title, p.id, false, p.id === select)));
 }
 
@@ -560,13 +574,12 @@ async function open(id: string, version?: number) {
   }
   processId = id;
   store.set("process", id);
-  versions = await api.versions(id);
+  ({ versions, process: proc, docs } = await api.open(id));
   loaded = await api.get(id, version ?? versions[0].version);
-  docs = await api.docs(id);
   const edit = edits.get(id);
   setText(edit && edit.version === loaded.version ? edit.text : loaded.json);
   fitNext = true;
-  await refreshVersions();
+  showVersions();
   drawAi();
   update();
   warmSamples();
@@ -599,6 +612,18 @@ $("#save").addEventListener("click", async () => {
   }
 });
 
+// Publish: this version is the one the Processes tab lists and runs.
+$("#publish").addEventListener("click", async () => {
+  if (!loaded || edited()) return;
+  try {
+    proc = await api.publish(processId, loaded.version);
+    showVersions();
+    status.textContent = `Published v${loaded.version}: it's the one the Processes tab runs`;
+  } catch (e) {
+    fail(e);
+  }
+});
+
 $("#discard").addEventListener("click", () => {
   if (!loaded) return;
   edits.clear(processId);
@@ -610,7 +635,7 @@ $("#new").addEventListener("click", async () => {
   if (!name?.trim()) return;
   try {
     const v = await api.create(name);
-    await refreshProcesses(v.id);
+    await refreshProcesses(v.id, v);
     await open(v.id);
   } catch (e) {
     fail(e);

@@ -1,5 +1,6 @@
-// Each process's documents, kept together in a folder of their own: <data>/docs/<process id>/.
-// Local for now; S3 when the app is deployed.
+// Each process's document files, kept together in a folder of their own: <data>/docs/<process id>/.
+// The catalog keeps each file's record (its doc# row); this keeps the bytes. Local for now; S3
+// when the app is deployed. list() reads the folder itself, for scripts that have no catalog.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";

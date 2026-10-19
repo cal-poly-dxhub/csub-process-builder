@@ -1,12 +1,12 @@
-// The local server's API, as a Vite plugin: the catalog, each process's documents, and (later)
-// the AI. Runs inside `npm run dev`, which is where the AWS login lives; the page never sees it.
+// The local server's API, as a Vite plugin: the catalog, each process's documents, publishing,
+// and the AI. Runs inside `npm run dev`, which is where the AWS login lives; the page never sees it.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
 import path from "node:path";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
-import type { Version } from "./catalog.ts";
+import { sourcesOf, type Version } from "./catalog.ts";
 import { DocStore } from "./docs.ts";
 import { fakeSamples, makeSamples, SampleStore, type Made } from "./samples.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
@@ -100,12 +100,15 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] !== "api") return false;
   const { catalog, docs } = service;
+  const by = service.options.user; // who's doing it; from the sign-in once there is one
   const method = req.method ?? "GET";
   const [, area, id, sub, a, b] = parts;
 
   if (area === "status" && method === "GET") {
     return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model }), true;
   }
+  // /api/published: what the Processes tab lists
+  if (area === "published" && !id && method === "GET") return send(res, 200, await catalog.published()), true;
   if (area !== "processes") throw new HttpError(404, "Not found");
 
   // /api/processes
@@ -115,25 +118,38 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       const name = String((await jsonBody(req)).name ?? "").trim();
       const newId = slug(name);
       if (!newId) throw new HttpError(400, "Give the process a name");
-      if ((await catalog.versions(newId)).length) throw new HttpError(409, `There's already a process with the id "${newId}"`);
-      const v = await catalog.save({ id: newId, json: skeleton(newId, name), owner: "You", note: "New process", sources: [] });
+      if (await catalog.open(newId)) throw new HttpError(409, `There's already a process with the id "${newId}"`);
+      const v = await catalog.create({ id: newId, json: skeleton(newId, name), owner: by, note: "New process", sources: [], by });
       return send(res, 201, v), true;
     }
   }
 
-  const versions = async () => {
-    const all = await catalog.versions(id);
-    if (!all.length) throw new HttpError(404, `No process "${id}"`);
-    return all;
+  // The process, its versions and its documents, in one read.
+  const opened = async () => {
+    const o = await catalog.open(id);
+    if (!o) throw new HttpError(404, `No process "${id}"`);
+    return o;
   };
 
   // /api/processes/:id
-  if (!sub && method === "GET") return send(res, 200, await versions()), true;
+  if (!sub && method === "GET") return send(res, 200, await opened()), true;
+
+  // /api/processes/:id/publish: this version is the one the Processes tab runs
+  if (sub === "publish" && !a && method === "POST") {
+    await opened();
+    const version = Number((await jsonBody(req)).version);
+    if (!Number.isInteger(version)) throw new HttpError(400, "Say which version to publish");
+    const p = await catalog.publish(id, version, by).catch((e: Error) => {
+      throw new HttpError(404, e.message);
+    });
+    log(`  published ${id} v${version}`);
+    return send(res, 200, p), true;
+  }
 
   // /api/processes/:id/v[/:version]
   if (sub === "v") {
     if (!a && method === "POST") {
-      const all = await versions();
+      const { docs: list } = await opened();
       const input = await jsonBody(req);
       const json = String(input.json ?? "");
       let parsedId: unknown;
@@ -143,8 +159,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
         parsedId = undefined;
       }
       if (parsedId !== undefined && parsedId !== id) throw new HttpError(400, `The JSON's id is "${String(parsedId)}", but this process is "${id}"`);
-      const sources = (await docs.list(id)).map(({ name, size, sha256 }) => ({ name, size, sha256 }));
-      const v = await catalog.save({ id, json, owner: all[0].owner, note: String(input.note ?? "Saved from the editor"), sources });
+      const v = await catalog.save({ id, json, note: String(input.note ?? "Saved from the editor"), sources: sourcesOf(list), by });
       return send(res, 201, v), true;
     }
     const version = Number(a);
@@ -159,11 +174,10 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id/ai: the AI edits the page it's given. Events stream back one JSON line
   // each; when it's done, a changed page is saved as a new version.
   if (sub === "ai" && method === "POST") {
-    const all = await versions();
+    const { docs: list } = await opened();
     const input = await jsonBody(req);
     const json = String(input.json ?? "");
     const request = String(input.request ?? "").trim() || DEFAULT_REQUEST;
-    const list = await docs.list(id);
     const withBytes = await Promise.all(list.map(async (doc) => ({ doc, bytes: await docs.read(id, doc.name) })));
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/x-ndjson");
@@ -185,8 +199,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
           continue;
         }
         const note = `AI: ${request.length > 70 ? `${request.slice(0, 70)}...` : request}${e.stoppedEarly ? " (stopped early)" : ""}`;
-        const sources = list.map(({ name, size, sha256 }) => ({ name, size, sha256 }));
-        const saved = await catalog.save({ id, json: e.json, owner: all[0].owner, note, sources });
+        const saved = await catalog.save({ id, json: e.json, note, sources: sourcesOf(list), by });
         write({ ...e, version: saved.version });
       }
     } catch (err) {
@@ -199,7 +212,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id/demo-samples: made-up answers for the Run tab's Autofill button. Demo only;
   // the page's text in, answers out, nothing saved to the process.
   if (sub === "demo-samples" && method === "POST") {
-    await versions();
+    await opened();
     const json = String((await jsonBody(req)).json ?? "");
     try {
       JSON.parse(json);
@@ -227,11 +240,12 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
 
   // /api/processes/:id/docs[/:name]
   if (sub === "docs") {
-    await versions();
-    if (!a && method === "GET") return send(res, 200, await docs.list(id)), true;
+    const { docs: list } = await opened();
+    if (!a && method === "GET") return send(res, 200, list), true;
     if (!a && method === "POST") {
       const name = url.searchParams.get("name") ?? "";
-      return send(res, 201, await docs.save(id, name, await body(req))), true;
+      const doc = await docs.save(id, name, await body(req));
+      return send(res, 201, await catalog.putDoc(id, doc, by)), true;
     }
     if (a && method === "GET") {
       const bytes = await docs.read(id, a).catch(() => {
@@ -242,6 +256,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       return true;
     }
     if (a && method === "DELETE") {
+      await catalog.removeDoc(id, DocStore.clean(a));
       await docs.remove(id, a);
       return send(res, 200, { ok: true }), true;
     }
@@ -255,6 +270,7 @@ export function api(): Plugin {
   return {
     name: "blocks-api",
     configureServer(server) {
+      if (process.env.VITEST) return; // unit tests run without the API, and never reach AWS
       const options = optionsFrom(process.env, server.config.root);
       ready = start(options);
       ready.then(

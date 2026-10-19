@@ -1,24 +1,41 @@
-// The page's side of the local server's API: the catalog and each process's documents.
+// The page's side of the local server's API: the catalog, each process's documents, publishing.
 
 import type { Doc } from "./sources.ts";
 
-export interface Summary {
+export interface Published {
+  version: number;
+  title: string;
+  description: string;
+  at: string;
+  by: string;
+}
+export interface Process {
   id: string;
   title: string;
+  owner: string;
   latest: number;
   savedAt: string;
+  savedBy: string;
+  published?: Published;
 }
 export interface VersionInfo {
   id: string;
   version: number;
   title: string;
-  owner: string;
+  description: string;
   note: string;
   sources: { name: string; size: number; sha256: string }[];
   savedAt: string;
+  savedBy: string;
 }
 export interface Version extends VersionInfo {
   json: string;
+}
+export type DocInfo = Doc & { savedAt: string; savedBy: string };
+export interface Opened {
+  process: Process;
+  versions: VersionInfo[]; // newest first
+  docs: DocInfo[];
 }
 
 async function call<T>(method: string, url: string, body?: unknown, raw?: Blob): Promise<T> {
@@ -36,11 +53,13 @@ const p = (id: string) => `/api/processes/${encodeURIComponent(id)}`;
 
 export const api = {
   status: () => call<{ catalog: string; model: string }>("GET", "/api/status"),
-  list: () => call<Summary[]>("GET", "/api/processes"),
+  list: () => call<Process[]>("GET", "/api/processes"),
+  published: () => call<Process[]>("GET", "/api/published"),
   create: (name: string) => call<Version>("POST", "/api/processes", { name }),
-  versions: (id: string) => call<VersionInfo[]>("GET", p(id)),
+  open: (id: string) => call<Opened>("GET", p(id)),
   get: (id: string, version: number) => call<Version>("GET", `${p(id)}/v/${version}`),
   save: (id: string, json: string, note: string) => call<Version>("POST", `${p(id)}/v`, { json, note }),
+  publish: (id: string, version: number) => call<Process>("POST", `${p(id)}/publish`, { version }),
   docs: (id: string) => call<Doc[]>("GET", `${p(id)}/docs`),
   upload: (id: string, file: File) => call<Doc>("POST", `${p(id)}/docs?name=${encodeURIComponent(file.name)}`, undefined, file),
   removeDoc: (id: string, name: string) => call<{ ok: true }>("DELETE", `${p(id)}/docs/${encodeURIComponent(name)}`),

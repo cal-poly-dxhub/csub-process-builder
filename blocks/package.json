@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "vite",
     "setup": "tsx scripts/setup.ts",
+    "move-catalog": "tsx scripts/move-catalog.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "browser": "node tests/browser.mjs",

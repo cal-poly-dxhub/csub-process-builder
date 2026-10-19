@@ -6,7 +6,7 @@ import path from "node:path";
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import type { Model } from "./agent.ts";
 import { DocStore } from "./docs.ts";
-import { FileCatalog, TableCatalog, type Catalog } from "./catalog.ts";
+import { FileCatalog, sourcesOf, TableCatalog, type Catalog } from "./catalog.ts";
 import { bedrockModel, fakeModel } from "./model.ts";
 
 export interface Options {
@@ -17,6 +17,7 @@ export interface Options {
   profile: string;
   region: string;
   table: string;
+  user: string; // who saves and publishes, until there's a sign-in
   model: string;
   thinking: "on" | "off";
 }
@@ -29,7 +30,8 @@ export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
     fakeModel: env.BLOCKS_FAKE_MODEL === "1",
     profile: env.BLOCKS_AWS_PROFILE ?? "csub-admin",
     region: env.BLOCKS_AWS_REGION ?? "us-west-2",
-    table: env.BLOCKS_TABLE ?? "admin-assistant-processes",
+    table: env.BLOCKS_TABLE ?? "admin-assistant-catalog",
+    user: env.BLOCKS_USER ?? "Local user",
     // A US cross-region inference profile: inference stays in US regions. Sonnet 5.5 with thinking
     // off: in the baseline eval (2026-10-06) it passed every scenario Opus 5 did, several times
     // faster and cheaper (npm run eval).
@@ -59,7 +61,7 @@ export function dynamo(options: Options): DynamoDBClient {
 
 export async function start(options: Options): Promise<Service> {
   const docs = new DocStore(path.join(options.data, "docs"));
-  const catalog = options.offline ? new FileCatalog(path.join(options.data, "catalog.json")) : new TableCatalog(options.table, dynamo(options));
+  const catalog = options.offline ? new FileCatalog(path.join(options.data, "table.json")) : new TableCatalog(options.table, dynamo(options));
   const where = options.offline ? "a local file (offline)" : `DynamoDB table ${options.table} (${options.profile}, ${options.region})`;
   const bedrock = options.fakeModel ? undefined : bedrockModel(options);
   const service = { options, catalog, docs, where, newModel: () => bedrock ?? fakeModel() };
@@ -67,7 +69,7 @@ export async function start(options: Options): Promise<Service> {
   return service;
 }
 
-// The two examples, with their made-up PDFs, when the catalog is empty.
+// The two examples, with their made-up PDFs, published, when the catalog is empty.
 const EXAMPLES = [
   { id: "student-hire", file: "examples/student-hire.json", docs: ["form-105.pdf", "form-108.pdf"] },
   { id: "hospitality", file: "examples/hospitality.json", docs: ["hospitality-request.pdf"] },
@@ -76,9 +78,12 @@ const EXAMPLES = [
 async function seed({ options, catalog, docs }: Service) {
   if ((await catalog.list()).length) return;
   for (const ex of EXAMPLES) {
-    for (const name of ex.docs) await docs.save(ex.id, name, await fs.readFile(path.join(options.root, "examples/files", name)));
-    const sources = (await docs.list(ex.id)).map(({ name, size, sha256 }) => ({ name, size, sha256 }));
+    const saved = [];
+    for (const name of ex.docs) saved.push(await docs.save(ex.id, name, await fs.readFile(path.join(options.root, "examples/files", name))));
     const json = await fs.readFile(path.join(options.root, ex.file), "utf8");
-    await catalog.save({ id: ex.id, json, owner: "College office (made up)", note: "Hand-written example", sources });
+    const by = options.user;
+    await catalog.create({ id: ex.id, json, owner: "College office (made up)", note: "Hand-written example", sources: sourcesOf(saved), by });
+    for (const doc of saved) await catalog.putDoc(ex.id, doc, by);
+    await catalog.publish(ex.id, 1, by);
   }
 }

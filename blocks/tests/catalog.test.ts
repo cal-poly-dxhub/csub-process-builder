@@ -1,30 +1,88 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { describe, expect, test } from "vitest";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import hospitality from "../examples/hospitality.json";
 import { slug, skeleton } from "../server/api.ts";
-import { FileCatalog, titleOf } from "../server/catalog.ts";
+import { DeleteTableCommand, type DynamoDBClient } from "@aws-sdk/client-dynamodb";
+import { ensureTable, FileCatalog, TableCatalog, titleOf, type Catalog } from "../server/catalog.ts";
+import { dynamo, optionsFrom } from "../server/service.ts";
 import { DocStore } from "../server/docs.ts";
 import { sourceProblems, type Doc } from "../src/sources.ts";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "blocks-test-"));
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
-describe("catalog (local file)", () => {
-  test("versions count up per process; the list shows each process's latest", async () => {
-    const c = new FileCatalog(path.join(tmp(), "catalog.json"));
-    const base = { owner: "Office", note: "n", sources: [] };
-    expect((await c.save({ ...base, id: "a", json: '{"title":"A one"}' })).version).toBe(1);
-    expect((await c.save({ ...base, id: "a", json: '{"title":"A two"}' })).version).toBe(2);
-    expect((await c.save({ ...base, id: "b", json: "not json" })).version).toBe(1);
-    expect((await c.list()).map((s) => [s.id, s.title, s.latest])).toEqual([["a", "A two", 2], ["b", "b", 1]]);
-    expect((await c.versions("a")).map((v) => v.version)).toEqual([2, 1]);
-    expect(await c.versions("a")).not.toHaveProperty("0.json");
-    expect((await c.get("a", 1))?.json).toBe('{"title":"A one"}');
+// The same checks for the local file and the DynamoDB table. The table's run makes a throwaway
+// table in AWS and deletes it after: BLOCKS_TEST_DYNAMO=1 npm test (needs the AWS sign-in).
+function catalogChecks(make: () => Catalog) {
+  const by = "Pat Example";
+  const make1 = (c: Catalog, id: string, title: string) => c.create({ id, json: JSON.stringify({ title, description: `About ${title}` }), owner: "Office", note: "New process", sources: [], by });
+
+  test("versions count up per process; the list shows each one's newest title", async () => {
+    const c = make();
+    expect((await make1(c, "a", "A one")).version).toBe(1);
+    expect((await c.save({ id: "a", json: '{"title":"A two"}', note: "n", sources: [{ name: "f.pdf", size: 1, sha256: "x" }], by })).version).toBe(2);
+    expect((await make1(c, "b", "B")).version).toBe(1);
+    expect((await c.save({ id: "b", json: "not json", note: "n", sources: [], by })).title).toBe("b");
+    expect((await c.list()).map((p) => [p.id, p.title, p.latest, p.owner, p.savedBy])).toEqual([["a", "A two", 2, "Office", by], ["b", "b", 2, "Office", by]]);
+    const a = (await c.open("a"))!;
+    expect(a.versions.map((v) => [v.version, v.title])).toEqual([[2, "A two"], [1, "A one"]]);
+    expect(a.versions[0]).not.toHaveProperty("json");
+    expect(a.versions[0].sources).toEqual([{ name: "f.pdf", size: 1, sha256: "x" }]);
+    expect((await c.get("a", 1))?.json).toBe('{"title":"A one","description":"About A one"}');
     expect(await c.get("a", 9)).toBeUndefined();
+    expect(await c.open("nope")).toBeUndefined();
   });
 
+  test("a taken id, and saving to a process that isn't there", async () => {
+    const c = make();
+    await make1(c, "a", "A");
+    await expect(make1(c, "a", "Again")).rejects.toThrow('already a process with the id "a"');
+    await expect(c.save({ id: "nope", json: "{}", note: "n", sources: [], by })).rejects.toThrow('No process "nope"');
+  });
+
+  test("two saves at once both land, one after the other", async () => {
+    const c = make();
+    await make1(c, "a", "A");
+    const saves = await Promise.all([1, 2].map((n) => c.save({ id: "a", json: `{"title":"A${n}"}`, note: "n", sources: [], by })));
+    expect(saves.map((v) => v.version).sort()).toEqual([2, 3]);
+    expect((await c.open("a"))!.process.latest).toBe(3);
+  });
+
+  test("publishing: only published processes are listed, under the published version's title", async () => {
+    const c = make();
+    await make1(c, "a", "Alpha");
+    await make1(c, "b", "Beta");
+    expect(await c.published()).toEqual([]);
+    const p = await c.publish("a", 1, by);
+    expect(p.published).toMatchObject({ version: 1, title: "Alpha", description: "About Alpha", by });
+    await c.save({ id: "a", json: '{"title":"Alpha renamed"}', note: "n", sources: [], by });
+    expect((await c.published()).map((x) => [x.id, x.published?.title, x.published?.version, x.latest])).toEqual([["a", "Alpha", 1, 2]]);
+    expect((await c.list()).map((x) => x.title)).toEqual(["Alpha renamed", "Beta"]);
+    await c.publish("a", 2, by);
+    expect((await c.open("a"))!.process.published?.version).toBe(2);
+    await expect(c.publish("a", 9, by)).rejects.toThrow('No version 9 of "a"');
+  });
+
+  test("documents are filed under their process", async () => {
+    const c = make();
+    await make1(c, "a", "A");
+    await make1(c, "b", "B");
+    const doc = { name: "z.pdf", size: 3, type: "application/pdf", sha256: "s1", fields: [{ name: "total", type: "text" as const }] };
+    expect(await c.putDoc("a", doc, by)).toMatchObject({ ...doc, savedBy: by });
+    await c.putDoc("a", { ...doc, name: "notes.md", type: "text/markdown", fields: null }, by);
+    await c.putDoc("a", { ...doc, sha256: "s2" }, by); // replaced
+    const a = (await c.open("a"))!;
+    expect(a.docs.map((d) => [d.name, d.sha256, d.fields?.length ?? null])).toEqual([["notes.md", "s1", null], ["z.pdf", "s2", 1]]);
+    expect((await c.open("b"))!.docs).toEqual([]);
+    await c.removeDoc("a", "notes.md");
+    expect((await c.open("a"))!.docs.map((d) => d.name)).toEqual(["z.pdf"]);
+  });
+}
+
+describe("catalog (local file)", () => {
+  catalogChecks(() => new FileCatalog(path.join(tmp(), "table.json")));
   test("titles come from the JSON", () => {
     expect(titleOf('{"title":"Travel"}', "x")).toBe("Travel");
     expect(titleOf("{", "x")).toBe("x");
@@ -34,6 +92,45 @@ describe("catalog (local file)", () => {
     expect(slug("  Travel claim (CSU) ")).toBe("travel-claim-csu");
     const s = JSON.parse(skeleton("travel-claim", "Travel claim"));
     expect(s).toMatchObject({ id: "travel-claim", title: "Travel claim", start: "start" });
+  });
+});
+
+describe.skipIf(!process.env.BLOCKS_TEST_DYNAMO)("catalog (DynamoDB, a throwaway table)", () => {
+  const table = `admin-assistant-test-${Date.now()}`;
+  let client: DynamoDBClient;
+  let n = 0;
+  beforeAll(async () => {
+    client = dynamo(optionsFrom(process.env, path.join(__dirname, "..")));
+    await ensureTable(client, table);
+  }, 180_000);
+  afterAll(async () => {
+    await client?.send(new DeleteTableCommand({ TableName: table }));
+  }, 60_000);
+  // Each check gets its own process ids, so they don't see each other's rows.
+  catalogChecks(() => {
+    const c = new TableCatalog(table, client);
+    const prefix = `t${++n}-`;
+    const id = (x: string) => (x === "nope" ? x : prefix + x);
+    // Results and error messages read as if the ids had no prefix.
+    const strip = async <T>(run: () => Promise<T>): Promise<T> => {
+      try {
+        const x = await run();
+        return x === undefined ? x : JSON.parse(JSON.stringify(x).replaceAll(prefix, ""));
+      } catch (e) {
+        throw new Error((e as Error).message.replaceAll(prefix, ""));
+      }
+    };
+    return {
+      list: () => strip(async () => (await c.list()).filter((p) => p.id.startsWith(prefix))),
+      published: () => strip(async () => (await c.published()).filter((p) => p.id.startsWith(prefix))),
+      open: (x) => strip(() => c.open(id(x))),
+      get: (x, v) => strip(() => c.get(id(x), v)),
+      create: (p) => strip(() => c.create({ ...p, id: id(p.id) })),
+      save: (v) => strip(() => c.save({ ...v, id: id(v.id) })),
+      publish: (x, v, b) => strip(() => c.publish(id(x), v, b)),
+      putDoc: (x, d, b) => strip(() => c.putDoc(id(x), d, b)),
+      removeDoc: (x, name) => c.removeDoc(id(x), name),
+    };
   });
 });
 
