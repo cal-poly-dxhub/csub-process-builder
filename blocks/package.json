@@ -7,6 +7,7 @@
     "setup": "tsx scripts/setup.ts",
     "move-catalog": "tsx scripts/move-catalog.ts",
     "invite": "tsx scripts/invite.ts",
+    "copy-catalog": "tsx scripts/copy-catalog.ts",
     "build": "vite build",
     "build:lambda": "node scripts/build-lambda.mjs",
     "test": "vitest run",

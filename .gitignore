@@ -10,3 +10,7 @@
 /blocks/.data/
 /blocks/dist/
 /blocks/lambda-dist/
+!/infra/
+/infra/node_modules/
+/infra/cdk.out/
+/infra/cdk.context.json
