@@ -169,6 +169,7 @@ function refreshRun() {
     draft: (block, draft) => act(answer(notebook, current!, { block, draft })),
     fail: (block) => act(answer(notebook, current!, { block, failed: true })),
     restart: () => act([]),
+    rewind: (line) => act(notebook.slice(0, line)),
     select: (path) => select(last!.read.rangeOf(path)),
     fileUrl: (name) => {
       const doc = docs.find((d) => d.name === name);

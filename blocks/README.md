@@ -29,7 +29,7 @@ npm run eval -- --compare                                               # every 
 | `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `src/render.ts` | Draws the result as SVG |
 | `src/engine.ts` | Runs a process from its notebook (below) |
-| `src/runview.ts` | The Run tab: the run as a conversation. The Processes screen uses it too |
+| `src/runview.ts` | A run, one step at a time: what's new since the last answer, the next thing to answer, the answers so far (each with Change). The Run tab and the Processes screen both use it |
 | `src/inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
 | `src/library.ts` | The Processes screen: the published processes, a search, and going through one |
 | `src/demo.ts` | Demo only: the Run tab's small Autofill button. Hand-written answers for the two made-up examples; the rest come from `server/samples.ts`. Not in any process's JSON |

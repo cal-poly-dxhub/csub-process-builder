@@ -43,6 +43,7 @@ export interface FieldSpec {
 interface At0 {
   block: string;
   index: number; // place in the blocks list
+  title: string; // its short title, or its id
 }
 
 // What's happened so far: one entry per block passed, in order.
@@ -201,7 +202,7 @@ export function run(process: unknown, notebook: Line[]): Run {
     taken.push([from, id]);
     from = id;
     const b = blocks[i] as Obj;
-    const here = { block: id, index: i };
+    const here = { block: id, index: i, title: str(b.title) ?? id };
     const next = notebook[line];
     const mine = next !== undefined && next.block === id ? next : undefined;
     const leave = (): Run | undefined => {
@@ -293,7 +294,7 @@ export function run(process: unknown, notebook: Line[]): Run {
               title,
               instructions,
               inputs,
-              target: { block: to!, index: t!, fields: target.type === "fields" ? fieldsOf(target) : undefined, options: target.type === "question" ? optionsOf(target) : undefined },
+              target: { block: to!, index: t!, title: str(target.title) ?? to!, fields: target.type === "fields" ? fieldsOf(target) : undefined, options: target.type === "question" ? optionsOf(target) : undefined },
             },
             line,
           );

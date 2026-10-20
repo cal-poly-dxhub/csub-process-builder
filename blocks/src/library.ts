@@ -89,6 +89,8 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
       draft: (block, draft) => act(answer(o.notebook, o.current, { block, draft })),
       fail: (block) => act(answer(o.notebook, o.current, { block, failed: true })),
       restart: () => act([]),
+      rewind: (line) => act(o.notebook.slice(0, line)),
+      back: () => act(back(o.notebook, o.current)),
       select: () => {},
       fileUrl: (name) => {
         const doc = o.docs.find((d) => d.name === name);
@@ -102,22 +104,31 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
     });
     if (root.querySelector(".lib-run") !== runView) root.replaceChildren(runView);
     title.textContent = o.process.published!.title;
-    backButton.disabled = o.current.used === 0;
+    crumb.textContent = o.process.published!.title;
+    restart.hidden = o.current.used === 0;
   }
 
-  const title = el("h2", {});
-  const backButton = el("button", { type: "button", onclick: () => open && act(back(open.notebook, open.current)) }, "Back");
+  // A process being gone through: where it sits (Processes / its name), its name, then the steps.
+  const title = el("h1", { class: "lib-heading" });
+  const crumb = el("span", { class: "lib-crumb-here" });
+  const restart = el("button", { type: "button", class: "lib-restart", onclick: () => act([]) }, "Start over");
   const runView = el(
     "div",
-    { class: "lib-run" },
+    { class: "lib-run", "data-scroll": "" },
     el(
-      "header",
-      { class: "bar lib-bar" },
-      el("button", { type: "button", class: "link", onclick: () => close() }, "All processes"),
+      "div",
+      { class: "lib-page" },
+      el(
+        "nav",
+        { class: "lib-crumbs", "aria-label": "Where you are" },
+        el("button", { type: "button", class: "lib-crumb", onclick: () => close() }, "Processes"),
+        el("span", { class: "lib-crumb-sep", "aria-hidden": "true" }, "/"),
+        crumb,
+        restart,
+      ),
       title,
-      el("div", { class: "actions" }, backButton, el("button", { type: "button", onclick: () => act([]) }, "Start over")),
+      runBox,
     ),
-    runBox,
   );
 
   function close() {

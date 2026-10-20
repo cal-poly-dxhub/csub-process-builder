@@ -214,18 +214,18 @@ try {
   check("run: drafts shown apart from the answers", drafts.length === 3 && !(await page.$$eval(".answers-now th", (n) => n.map((x) => x.textContent))).includes("total"), drafts.join(" | "));
   await page.click(".now button.primary");
   await pause(300);
-  const said = await page.$$eval(".conversation .card", (n) => n.map((x) => x.textContent));
+  const said = await page.$$eval(".guide .shown", (n) => n.map((x) => x.textContent));
   check("run: over the cap shows the exception", said.some((t) => t.includes("over the per-person cap for dinner")));
-  const wrap = await page.$$eval(".conversation .card p, .conversation .said, .now h2", (n) => [...new Set(n.map((x) => getComputedStyle(x).whiteSpace))]);
+  const wrap = await page.$$eval(".guide .g-info p, .now h2", (n) => [...new Set(n.map((x) => getComputedStyle(x).whiteSpace))]);
   check("run: text keeps its line breaks", wrap.length === 1 && wrap[0] === "pre-line", wrap.join(" | "));
   await page.click('.now button:text-is("Fail")');
   await pause(200);
   check("run: a failed AI step leaves the next step empty", (await page.inputValue("#f-purpose")) === "");
   await page.fill("#f-purpose", "Dinner for the visiting review panel.");
   await page.click(".now button.primary");
-  await page.waitForSelector('a:text-is("Download the filled form")');
+  await page.waitForSelector(".g-fill a.button");
   check("run: done", (await where()) === "Done", await where());
-  const pdf = await page.$eval('a:text-is("Download the filled form")', async (a) => {
+  const pdf = await page.$eval(".g-fill a.button", async (a) => {
     const bytes = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
     let s = "";
     bytes.forEach((b) => (s += String.fromCharCode(b)));
@@ -243,7 +243,7 @@ try {
 
   // Edits mid-run replay the notebook.
   await replace('{ "match": ["state", "dinner"], "value": 35 }', '{ "match": ["state", "dinner"], "value": 60 }');
-  const after60 = await page.$$eval(".conversation .card", (n) => n.map((x) => x.textContent));
+  const after60 = await page.$$eval(".guide .shown", (n) => n.map((x) => x.textContent));
   check("run: raising the cap replays without the exception", !after60.some((t) => t.includes("over the per-person cap")) && (await where()) === "Waiting at Fields: Business purpose", await where());
   await replace('{ "label": "No", "value": "no", "to": "purchase" }', '{ "label": "No", "value": "nope", "to": "purchase" }');
   const unused = await page.$$eval(".notebook li.unused", (n) => n.length);
@@ -473,18 +473,33 @@ try {
   await page.fill(".lib-search", "");
   await page.click('.lib-item[data-id="student-hire"]');
   await pause(500);
-  check("processes: it runs the published version", (await page.textContent(".lib-bar h2")) === "Hire a student assistant" && (await page.textContent(".lib-run .now h2")).length > 0 && (await page.$eval(".lib-bar .actions button", (b) => b.disabled)));
+  check("processes: it runs the published version, under a heading and where it sits", (await page.textContent(".lib-heading")) === "Hire a student assistant" && (await page.textContent(".lib-crumbs")).startsWith("Processes/Hire a student assistant") && (await page.textContent(".lib-run .now h2")).length > 0);
+  check("processes: no Back or Start over before the first answer", (await page.$$(".lib-run .g-back")).length === 0 && !(await page.isVisible(".lib-restart")));
   await page.click('.lib-run .now .answers button:text-is("New")');
   await pause(300);
   const funding = await page.textContent(".lib-run .now h2");
-  check("processes: answering moves on, with v2's new title", (await page.$$(".lib-run .turn")).length === 1 && (await page.$eval(".lib-bar .actions button", (b) => !b.disabled)) && /paid for/.test(await page.textContent(".lib-run .now")), funding);
+  check("processes: answering moves on, one step at a time", (await page.textContent(".lib-run .g-answers summary")) === "Your answers so far (1)" && (await page.isVisible(".lib-run .g-back")) && (await page.isVisible(".lib-restart")) && /paid for/.test(await page.textContent(".lib-run .now")), funding);
+  check("processes: what's new since the answer shows above the step", (await page.textContent(".lib-run .shown .g-doc-sub")) === "form-105.pdf" && (await page.textContent(".lib-run .now .g-caption")) === "Step 2");
+  await page.click(".lib-run .g-back");
+  await pause(300);
+  check("processes: Back goes to the step before", (await page.$$(".lib-run .g-answers")).length === 0 && (await page.$$('.lib-run .now .answers button:text-is("New")')).length === 1);
+  await page.click('.lib-run .now .answers button:text-is("New")');
+  await pause(300);
   await page.click('.lib-run .now .answers button:text-is("State funds")');
+  await pause(300);
+  const signers = await page.$$eval(".lib-run .g-signers ol", (o) => o.map((x) => `${x.className}:${x.getAttribute("start") ?? 1}:${x.children.length}`));
+  check("processes: who signs, numbered straight through, the person's part first", signers.length === 2 && signers[0] === "g-steps:1:2" && signers[1] === "g-steps theirs:3:3", signers.join(" | "));
   await pause(200);
   await page.click('.lib-run .now .answers button:text-is("Yes, fill it in")');
   await pause(300);
   check("processes: a form, with no Autofill button (that's for builders)", (await page.$$(".lib-run .now form.fields")).length === 1 && (await page.$$(".lib-run .demo-fill")).length === 0);
   await page.screenshot({ path: path.join(OUT, "11-processes-run.png") });
-  await page.click(".lib-bar button.link");
+  await page.click(".lib-run .g-answers summary");
+  // "Funding" was renamed above, in the block editor, and published.
+  await page.click(`.lib-run .g-answers dt:text-is("How it's paid for") + dd .g-change`);
+  await pause(300);
+  check("processes: Change goes back to that step", (await page.$$('.lib-run .now .answers button:text-is("State funds")')).length === 1 && (await page.textContent(".lib-run .g-answers summary")) === "Your answers so far (1)", await page.textContent(".lib-run .g-answers summary"));
+  await page.click(".lib-crumb");
   await pause(300);
   check("processes: All processes goes back to the list", (await titles()).length === 2);
   await page.click('.screen-tab[data-screen="build"]');
