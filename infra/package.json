@@ -10,7 +10,8 @@
   },
   "dependencies": {
     "aws-cdk-lib": "^2.274.0",
-    "constructs": "^10.4.2"
+    "constructs": "^10.4.2",
+    "yaml": "^2.9.1"
   },
   "devDependencies": {
     "@types/node": "^26.6.4",

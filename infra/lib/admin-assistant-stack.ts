@@ -25,6 +25,7 @@ import {
   type StackProps,
 } from "aws-cdk-lib";
 import type { Construct } from "constructs";
+import type { Config } from "./config.ts";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.join(HERE, "../../app");
@@ -36,9 +37,14 @@ const LWA_LAYER_ACCOUNT = "753240598075";
 const LWA_LAYER_VERSION = 28;
 const API_PORT = 8080;
 
+export interface AdminAssistantProps extends StackProps {
+  config: Config; // config.yaml
+}
+
 export class AdminAssistantStack extends Stack {
-  constructor(scope: Construct, id: string, props?: StackProps) {
+  constructor(scope: Construct, id: string, props: AdminAssistantProps) {
     super(scope, id, props);
+    const { config } = props;
 
     for (const [what, file] of [
       ["the page", path.join(SITE, "index.html")],
@@ -50,7 +56,7 @@ export class AdminAssistantStack extends Stack {
     // The catalog: one table grouped by process (app/server/catalog.ts), with the "processes"
     // index over the process rows. Named, so copy-catalog and local tools can point at it.
     const table = new dynamodb.TableV2(this, "Catalog", {
-      tableName: "admin-assistant",
+      tableName: config.catalog.tableName,
       partitionKey: { name: "id", type: dynamodb.AttributeType.STRING },
       sortKey: { name: "row", type: dynamodb.AttributeType.STRING },
       globalSecondaryIndexes: [
@@ -94,7 +100,7 @@ export class AdminAssistantStack extends Stack {
 
     // The server: a Node HTTP server (app/server/lambda.ts) that the Lambda Web Adapter starts
     // through run.sh and forwards each request to, streaming the response back.
-    const logGroup = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
+    const logGroup = new logs.LogGroup(this, "ApiLogs", { retention: config.api.logRetention, removalPolicy: RemovalPolicy.DESTROY });
     const authParameter = `/${this.stackName}/auth`;
     const api = new lambda.Function(this, "Api", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -102,9 +108,9 @@ export class AdminAssistantStack extends Stack {
       handler: "run.sh",
       code: lambda.Code.fromAsset(LAMBDA),
       layers: [lambda.LayerVersion.fromLayerVersionArn(this, "LambdaWebAdapter", `arn:${this.partition}:lambda:${this.region}:${LWA_LAYER_ACCOUNT}:layer:LambdaAdapterLayerX86:${LWA_LAYER_VERSION}`)],
-      // An AI run is a few minutes; this is Lambda's most.
-      timeout: Duration.minutes(15),
-      memorySize: 1024,
+      // An AI run is a few minutes; 15 is Lambda's most.
+      timeout: Duration.minutes(config.api.timeoutMinutes),
+      memorySize: config.api.memoryMb,
       logGroup,
       environment: {
         AWS_LAMBDA_EXEC_WRAPPER: "/opt/bootstrap",
@@ -116,6 +122,8 @@ export class AdminAssistantStack extends Stack {
         // so this function naming the pool would be a cycle. lambda.ts reads it at start.
         ADMIN_ASSISTANT_AUTH_PARAMETER: authParameter,
         ADMIN_ASSISTANT_SEED: "0", // the examples aren't seeded; copy-catalog brings the real catalog
+        ADMIN_ASSISTANT_MODEL: config.ai.model,
+        ADMIN_ASSISTANT_THINKING: config.ai.thinking ? "on" : "off",
       },
     });
     table.grantReadWriteData(api);
@@ -222,7 +230,7 @@ export class AdminAssistantStack extends Stack {
       distribution,
       distributionPaths: ["/*"],
       cacheControl: [s3deploy.CacheControl.noCache()],
-      logGroup: new logs.LogGroup(this, "SiteContentLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY }),
+      logGroup: new logs.LogGroup(this, "SiteContentLogs", { retention: config.api.logRetention, removalPolicy: RemovalPolicy.DESTROY }),
     });
 
     new CfnOutput(this, "SiteUrl", { value: siteUrl });

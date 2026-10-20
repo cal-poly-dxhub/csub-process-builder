@@ -1,0 +1,28 @@
+# What a deployment of the CSUB Admin Assistant can change. The CDK app reads this at synth
+# (infra/lib/config.ts) and checks it there, so a bad value fails `cdk synth` rather than the
+# deploy. Change a value, then `cdk deploy`.
+
+# Where the stack goes. The account is whichever one your AWS login points at.
+region: us-west-2
+
+catalog:
+  # The DynamoDB table every process lives in. Table names are unique within an account and region,
+  # and the table outlives the stack, so a new name means a new, empty catalog.
+  table_name: admin-assistant
+
+ai:
+  # The Claude model on Bedrock that drafts and edits processes: a us.anthropic.claude-... profile,
+  # which keeps inference in US regions, or an anthropic.claude-... model.
+  model: us.anthropic.claude-sonnet-5-5
+  # Extended thinking. Off by default: in the baseline eval it passed every scenario thinking did,
+  # several times faster and cheaper.
+  thinking: false
+
+api:
+  # How long one request may run. An AI run takes a few minutes; 15 is Lambda's most.
+  timeout_minutes: 15
+  memory_mb: 1024
+  # How long CloudWatch keeps the logs, in days. One of CloudWatch's own values:
+  # 1, 3, 5, 7, 14, 30, 60, 90, 120, 150, 180, 365, 400, 545, 731, 1096, 1827, 2192, 2557, 2922, 3288,
+  # 3653, or 9999 to keep them forever
+  log_retention_days: 30
