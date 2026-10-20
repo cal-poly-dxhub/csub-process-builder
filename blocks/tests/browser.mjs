@@ -170,6 +170,17 @@ try {
   await page.keyboard.type(" ");
   await pause(800);
   check("zoom kept across a redraw", (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) === after);
+  const level = () => page.textContent("#zoom-level");
+  await page.click("#fit");
+  const fitted = await level();
+  await page.click("#zoom-in");
+  const zoomedIn = await level();
+  await page.click("#zoom-out");
+  await page.click("#zoom-out");
+  const zoomedOut = await level();
+  check("the zoom buttons, and the level between them", parseInt(zoomedIn) > parseInt(fitted) && parseInt(zoomedOut) < parseInt(fitted), `${fitted} -> ${zoomedIn} -> ${zoomedOut}`);
+  check("how to use the diagram, under the zoom", (await page.textContent(".zoom-hint")) === "Drag to move around. Click a box to change its text.");
+  await page.click("#fit");
 
   // The Run tab: a whole hospitality run, the way a person goes through it.
   const where = () => page.textContent("#where");

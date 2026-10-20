@@ -80,7 +80,6 @@
               </div>
             </div>
           </div>
-          <button id="fit" type="button" class="for-diagram" title="Fit the diagram to the panel">Fit</button>
           <button id="back" type="button" class="for-run" title="Undo the last answer">Back</button>
           <button id="restart" type="button" class="for-run" title="Empty the notebook">Start over</button>
         </div>
@@ -90,6 +89,16 @@
         <span id="status" class="diagram-status for-diagram"></span>
         <aside id="inspector" class="inspector for-diagram" hidden></aside>
         <div id="run" class="run for-run" data-scroll></div>
+        <div class="zoom for-diagram">
+          <div class="zoom-bar" role="group" aria-label="Zoom">
+            <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <span id="zoom-level" class="zoom-level">100%</span>
+            <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <span class="zoom-sep" aria-hidden="true"></span>
+            <button id="fit" type="button" title="Fit the diagram to the panel" aria-label="Fit to the panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+          </div>
+          <p class="zoom-hint">Drag to move around. Click a box to change its text.</p>
+        </div>
       </div>
     </section>
   </main>

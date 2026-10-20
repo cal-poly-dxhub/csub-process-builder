@@ -173,6 +173,26 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .key-menu { min-width: 0; padding: 10px; }
 .key-menu .legend { flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
 
+/* Zoom, in the diagram's corner, with a line on how to use the diagram. Moves left of the block
+   editor when it's open. */
+.zoom { position: absolute; right: 16px; bottom: 14px; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.inspector:not([hidden]) ~ .zoom { right: calc(min(380px, 70%) + 16px); }
+.zoom-bar {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 2px 10px rgba(16, 24, 40, 0.08);
+}
+.zoom-bar button { display: inline-grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer; }
+.zoom-bar button:hover { background: var(--panel); color: var(--ink); }
+.zoom-level { min-width: 46px; text-align: center; font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.zoom-sep { width: 1px; height: 20px; margin: 0 4px; background: var(--line); }
+.zoom-hint { margin: 0; padding: 3px 9px; border-radius: 6px; background: rgba(255, 255, 255, 0.92); font-size: 12px; color: var(--faint); }
+
 /* Counts in the diagram's corner. */
 .diagram-status { position: absolute; left: 12px; bottom: 12px; padding: 3px 9px; border: 1px solid var(--line); border-radius: 6px; background: rgba(255, 255, 255, 0.92); color: var(--muted); font-size: 12px; pointer-events: none; }
 .diagram-status:empty { display: none; }

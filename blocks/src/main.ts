@@ -367,7 +367,23 @@ runBox.addEventListener("click", (e) => {
 
 // Pan by dragging, zoom with the wheel or a pinch. Kept across redraws.
 const t = { k: 1, x: 0, y: 0 };
-const apply = () => viewport.setAttribute("transform", `translate(${t.x} ${t.y}) scale(${t.k})`);
+const zoomLevel = $<HTMLElement>("#zoom-level");
+const apply = () => {
+  viewport.setAttribute("transform", `translate(${t.x} ${t.y}) scale(${t.k})`);
+  zoomLevel.textContent = `${Math.round(t.k * 100)}%`;
+};
+
+// The zoom buttons: in or out by a step, around the middle of the panel.
+function zoomBy(step: number) {
+  const box = svg.getBoundingClientRect();
+  const px = box.width / 2;
+  const py = box.height / 2;
+  const k = Math.min(4, Math.max(0.15, t.k * step));
+  t.x = px - ((px - t.x) * k) / t.k;
+  t.y = py - ((py - t.y) * k) / t.k;
+  t.k = k;
+  apply();
+}
 
 function fit() {
   if (!last) return;
@@ -846,6 +862,8 @@ $("#new").addEventListener("click", async () => {
 });
 
 $("#fit").addEventListener("click", fit);
+$("#zoom-in").addEventListener("click", () => zoomBy(1.25));
+$("#zoom-out").addEventListener("click", () => zoomBy(0.8));
 $("#back").addEventListener("click", () => current && act(back(notebook, current)));
 $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
