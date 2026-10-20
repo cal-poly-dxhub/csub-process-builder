@@ -731,9 +731,11 @@ $("#rename-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = renameInput.value.trim();
   if (!loaded || !title || edited()) return;
-  if (title === loaded.title) return closeMenus();
   try {
-    const json = applyEdits(loaded.json, modify(loaded.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
+    // From the newest version, whichever one is open: renaming never brings an older one back.
+    const newest = await api.get(processId, (await api.open(processId)).process.latest);
+    if (title === newest.title) return closeMenus();
+    const json = applyEdits(newest.json, modify(newest.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
     const saved = await api.save(processId, json, `Renamed to "${title}"`);
     closeMenus();
     clearNotice();

@@ -509,6 +509,15 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#discard");
   await pause(400);
+  await pickVersion(1);
+  await pause(700);
+  await page.click("#process-button");
+  await page.click("#rename-open");
+  await page.fill("#rename-input", "Hire a student helper");
+  await page.click("#rename");
+  await pause(800);
+  const boxTexts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
+  check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 4, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for"), `${await state()} | ${boxTexts.join(" | ")}`);
   await pick("travel-claim");
   await pause(600);
   await page.click("#process-button");
