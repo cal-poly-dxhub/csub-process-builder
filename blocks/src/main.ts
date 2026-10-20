@@ -866,11 +866,13 @@ $("#back").addEventListener("click", () => current && act(back(notebook, current
 $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
 
-// The screens: Build and People for builders, Processes for everyone (library.ts, people.ts).
+// The screens: Build and Settings (People) for builders, Processes for everyone (library.ts,
+// people.ts).
 const libraryBox = $<HTMLElement>("#library");
 const library = mountLibrary(libraryBox);
-const peopleBox = $<HTMLElement>("#people");
-const people = mountPeople(peopleBox);
+const settingsBox = $<HTMLElement>("#settings-screen");
+const settings = mountPeople(settingsBox);
+const settingsButton = $<HTMLButtonElement>("#settings");
 let builder = true;
 let screen = store.get("screen") ?? "build";
 function setScreen(next: string) {
@@ -878,13 +880,15 @@ function setScreen(next: string) {
   store.set("screen", screen);
   app.hidden = screen !== "build";
   libraryBox.hidden = screen !== "processes";
-  peopleBox.hidden = screen !== "people";
+  settingsBox.hidden = screen !== "settings";
   document.querySelectorAll(".screen-tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-screen") === screen));
+  settingsButton.classList.toggle("on", screen === "settings");
   if (screen === "processes") library.show();
-  else if (screen === "people") people.show();
+  else if (screen === "settings") settings.show();
   else if (tab === "diagram") fit();
 }
 document.querySelectorAll(".screen-tab").forEach((b) => b.addEventListener("click", () => setScreen(b.getAttribute("data-screen")!)));
+settingsButton.addEventListener("click", () => setScreen("settings"));
 
 // Who's signed in, top right: the initials, with Sign out behind them.
 function showWho(name: string, auth: Auth) {

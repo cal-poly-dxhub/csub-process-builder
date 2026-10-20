@@ -562,7 +562,12 @@ try {
   await page2.fill('.gate-form input[autocomplete="new-password"] >> nth=1', "Abcdefgh1234!");
   await page2.click(".gate-form button.primary");
   await page2.waitForSelector(".node");
-  check("sign in: a builder lands on Build, with People in the bar and their initials top right", (await page2.isVisible("#app")) && (await page2.isVisible('.screen-tab[data-screen="people"]')) && (await page2.textContent("#who")) === "PB", await page2.textContent("#who"));
+  check("sign in: a builder lands on Build, with their initials top right", (await page2.isVisible("#app")) && (await page2.textContent("#who")) === "PB", await page2.textContent("#who"));
+  await page2.click("#who");
+  const menuBox = await (await page2.$("#who-menu")).boundingBox();
+  check("the account menu opens under the initials, on screen, with Sign out", menuBox.x + menuBox.width <= 1500 && (await page2.isVisible("#sign-out")), `right edge at ${menuBox.x + menuBox.width}`);
+  await page2.keyboard.press("Escape");
+  check("a builder gets Settings next to their initials", await page2.isVisible("#settings"));
   const status = seen.find((r) => r.url.endsWith("/api/status"));
   check("signed in: every call carries the token", !!status && status.headers["x-admin-token"]?.startsWith("fake."), JSON.stringify(status?.headers).slice(0, 120));
   const box0 = await (await page2.$('.node[data-block="0"]')).boundingBox();
@@ -582,9 +587,9 @@ try {
   const docs2 = await page2.$$eval(".docs li .doc-name", (n) => n.map((x) => x.textContent));
   const putReq = seen.find((r) => r.method === "PUT" && r.url.endsWith("/bytes"));
   check("signed in: a document uploads in three calls, the bytes with the token", docs2.includes("notes2.md") && !!putReq && !!putReq.headers["x-admin-token"], docs2.join(" | "));
-  await page2.click('.screen-tab[data-screen="people"]');
+  await page2.click("#settings");
   await pause(400);
-  check("people: the screen lists who's here", (await page2.isVisible("#people")) && (await page2.$$eval(".ppl-table tbody tr", (n) => n.length)) >= 1);
+  check("settings: People lists who's here", (await page2.isVisible("#settings-screen")) && (await page2.textContent(".ppl h1")) === "Settings" && (await page2.$$eval(".ppl-table tbody tr", (n) => n.length)) >= 1);
   await page2.fill(".ppl-invite input[type=email]", "new@example.edu");
   await page2.click(".ppl-invite button.primary");
   await pause(400);
@@ -600,7 +605,7 @@ try {
   await page2.fill('.gate-form input[type="password"]', "whatever");
   await page2.click(".gate-form button.primary");
   await page2.waitForSelector(".lib-item");
-  check("staff: land on Processes, with no Build or People", (await page2.isVisible("#library")) && !(await page2.isVisible('.screen-tab[data-screen="build"]')) && !(await page2.isVisible('.screen-tab[data-screen="people"]')) && !(await page2.isVisible("#app")));
+  check("staff: land on Processes, with no Build tab and no Settings", (await page2.isVisible("#library")) && !(await page2.isVisible('.screen-tab[data-screen="build"]')) && !(await page2.isVisible("#settings")) && !(await page2.isVisible("#app")));
   const refused = await page2.evaluate(async () => {
     const token = localStorage.getItem("blocks-fake-session");
     const r = await fetch("/api/processes", { headers: { "x-admin-token": token } });

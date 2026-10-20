@@ -12,9 +12,9 @@
     <nav class="screens" role="tablist">
       <button type="button" role="tab" class="screen-tab builders-only" data-screen="build">Build</button>
       <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
-      <button type="button" role="tab" class="screen-tab builders-only" data-screen="people">People</button>
     </nav>
     <span id="catalog-where" class="top-note dev-only" title="Where the catalog is"></span>
+    <button id="settings" type="button" class="top-icon builders-only" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     <div class="pop who-pop">
       <button id="who" type="button" class="who" aria-haspopup="true" aria-expanded="false" title="Signed in as"></button>
       <div id="who-menu" class="menu who-menu" hidden>
@@ -111,7 +111,7 @@
     </section>
   </main>
   <main id="library" class="screen" hidden></main>
-  <main id="people" class="screen" hidden></main>
+  <main id="settings-screen" class="screen" hidden></main>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

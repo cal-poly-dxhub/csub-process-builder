@@ -1,5 +1,6 @@
-// The People screen, for builders: who can sign in, and inviting someone. Cognito emails the
-// person a temporary password; they choose their own the first time they sign in.
+// Settings, for builders. Its one section so far is People: who can sign in, and inviting
+// someone. Cognito emails the person a temporary password; they choose their own the first time
+// they sign in.
 
 import { api, type Person } from "./api.ts";
 import { el } from "./ui.ts";
@@ -72,13 +73,14 @@ export function mountPeople(root: HTMLElement): { show(): Promise<void> } {
     el(
       "div",
       { class: "ppl" },
-      el("h1", {}, "People"),
+      el("h1", {}, "Settings"),
+      el("h2", { class: "ppl-part" }, "People"),
       el("p", { class: "ppl-lead" }, "Everyone who can sign in. Builders build and publish processes and invite people; everyone else gets the Processes screen."),
-      el("section", { class: "ppl-section" }, el("h2", {}, "Invite someone"), form),
+      el("section", { class: "ppl-section" }, el("h3", {}, "Invite someone"), form),
       el(
         "section",
         { class: "ppl-section" },
-        el("h2", {}, "Who's here"),
+        el("h3", {}, "Who's here"),
         el("table", { class: "ppl-table" }, el("thead", {}, el("tr", {}, el("th", {}, "Email"), el("th", {}, "Can"), el("th", {}, "Status"), el("th", {}, ""))), rows),
       ),
     ),
