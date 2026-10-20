@@ -58,15 +58,14 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
 
   page.on("dialog", (d) => d.accept(dialogAnswer));
-  // The Build header: the process menu under the name (this process's actions, then switching), and
-  // where the open version stands.
+  // The Build header: the process menu under the name (this process's actions, then switching),
+  // Version history on the clock beside it, and where the open version stands.
   const pick = async (id) => {
     await page.click("#process-button");
     await page.click(`#process-list .menu-item[data-id="${id}"]`);
   };
   const pickVersion = async (n) => {
-    await page.click("#process-button");
-    await page.click("#history-open");
+    await page.click("#history-button");
     await page.click(`#history-list .menu-item[data-version="${n}"]`);
   };
   const processNames = () => page.$$eval("#process-list .menu-title", (o) => o.map((x) => x.textContent));
@@ -472,12 +471,11 @@ try {
   check("header: published and up to date, nothing to click", (await state()) === "Version 2, published" && (await page.$$(".head-actions button:visible")).length === 0, await state());
   await page.click("#process-button");
   const rows = await page.$$eval('[data-view="main"] :is(.menu-head, .menu-row)', (n) => n.map((x) => x.textContent));
-  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Version history 2 versions | Delete | Switch to", rows.join(" | "));
-  await page.click("#history-open");
+  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Delete | Switch to", rows.join(" | "));
+  await page.keyboard.press("Escape");
+  await page.click("#history-button");
   const meta = await page.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent));
-  check("menu: Version history says who saved each version, and when", meta[0] === "Local user, just now", meta.join(" | "));
-  await page.click('[data-view="history"] .menu-back');
-  check("menu: and goes back to the menu", (await page.isVisible("#rename-open")) && !(await page.isVisible("#history-list")));
+  check("history: the clock beside the name lists each version, who saved it, and when", (await page.textContent("#history-menu .menu-head")) === "Version history: 2 versions, newest first" && meta[0] === "Local user, just now", `${await page.textContent("#history-menu .menu-head")} | ${meta.join(" | ")}`);
   await page.keyboard.press("Escape");
   await page.click("#process-button");
   await page.fill("#process-find", "food");

@@ -28,7 +28,7 @@
     <!-- Which process, where it stands, and the one or two things to do about it. -->
     <header class="build-head">
       <div class="pop">
-        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Rename, versions, delete, or switch process">
+        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Rename, delete, or switch process">
           <span id="process-title"></span><span class="chev" aria-hidden="true"></span>
         </button>
         <!-- Everything about the process hangs off its name: this one's actions, then the others. -->
@@ -36,17 +36,12 @@
           <div class="menu-view" data-view="main">
             <p class="menu-head">This process</p>
             <button id="rename-open" type="button" class="menu-row">Rename</button>
-            <button id="history-open" type="button" class="menu-row">Version history <span id="history-count" class="menu-row-meta"></span></button>
             <button id="delete-process" type="button" class="menu-row danger">Delete</button>
             <div class="menu-sep"></div>
             <p class="menu-head">Switch to</p>
             <input id="process-find" type="search" class="menu-find" placeholder="Find a process" aria-label="Find a process">
             <ul id="process-list" class="menu-list"></ul>
             <button id="new" type="button" class="menu-new">New process</button>
-          </div>
-          <div class="menu-view" data-view="history" hidden>
-            <button type="button" class="menu-back">Version history</button>
-            <ul id="history-list" class="menu-list"></ul>
           </div>
           <div class="menu-view" data-view="rename" hidden>
             <button type="button" class="menu-back">Rename</button>
@@ -58,6 +53,13 @@
               <p id="rename-note" class="menu-note"></p>
             </form>
           </div>
+        </div>
+      </div>
+      <div class="pop">
+        <button id="history-button" type="button" class="icon-btn" aria-haspopup="true" aria-expanded="false" title="Version history" aria-label="Version history"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
+        <div id="history-menu" class="menu history-menu" hidden>
+          <p class="menu-head">Version history: <span id="history-count"></span>, newest first</p>
+          <ul id="history-list" class="menu-list"></ul>
         </div>
       </div>
       <span id="state" class="state"></span>
@@ -93,6 +95,7 @@
           <div class="pop for-diagram">
             <button id="key-button" type="button" aria-haspopup="true" aria-expanded="false" title="What the colors mean">Key</button>
             <div id="key-menu" class="menu key-menu" hidden>
+              <p class="menu-head">What the colors mean</p>
               <div class="legend">
                 <span class="chip question">Question</span>
                 <span class="chip fields">Fields</span>

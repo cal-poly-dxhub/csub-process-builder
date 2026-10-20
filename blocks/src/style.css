@@ -135,7 +135,7 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .state-sub { color: var(--faint); white-space: pre; }
 .notice { color: var(--red); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
-/* Popovers: the process menu and the diagram's Key. */
+/* Popovers: the process menu, Version history, the diagram's Key. */
 .pop { position: relative; display: inline-flex; }
 .menu {
   position: absolute;
@@ -152,7 +152,8 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
   box-shadow: 0 8px 28px rgba(16, 24, 40, 0.14);
 }
 .head-actions .menu, .actions .menu { left: auto; right: 0; }
-.process-menu { width: 380px; }
+.process-menu { width: 360px; }
+.history-menu { width: 380px; }
 .menu-head { margin: 4px 8px 6px; font-size: 12px; color: var(--faint); }
 .menu-find { width: 100%; margin-bottom: 6px; padding: 7px 10px; font: inherit; border: 1px solid #cfd5df; border-radius: 6px; }
 .menu-find:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 53, 148, 0.12); }
@@ -181,14 +182,18 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .build-head .menu-new { width: 100%; margin-top: 6px; padding: 8px 10px; border: 0; border-top: 1px solid var(--line); border-radius: 0 0 6px 6px; color: var(--brand); font-weight: 600; text-align: left; }
 .build-head .menu-new:hover { background: var(--panel); }
 .build-head .menu-new::before { content: "+ "; }
-.key-menu { min-width: 0; padding: 10px; }
-/* The process menu's own rows: this process's actions, a rule, then the others. Rename and Version
-   history open in its place, under a row that goes back. */
+.key-menu { min-width: 0; padding: 10px 16px 16px 12px; }
+.key-menu .menu-head { margin: 2px 0 12px; }
+/* The process menu's own rows: this process's actions, a rule, then the others. Rename opens in its
+   place, under a row that goes back. */
 .build-head .menu-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 7px 10px; border: 0; border-radius: 6px; background: transparent; font-size: 14px; text-align: left; }
 .build-head .menu-row:hover:not(:disabled) { background: var(--panel); }
 .build-head .menu-row.danger { color: var(--red); }
 .menu-row-meta { font-size: 12px; color: var(--faint); }
 .menu-sep { height: 1px; margin: 6px 2px; background: var(--line); }
+/* Version history, the clock just right of the name. */
+.build-head .icon-btn { display: inline-grid; place-items: center; width: 32px; height: 32px; margin-left: -8px; padding: 0; border-color: transparent; color: var(--muted); }
+.build-head .icon-btn:hover:not(:disabled), .build-head .icon-btn[aria-expanded="true"] { border-color: transparent; background: var(--panel); color: var(--ink); }
 .build-head .menu-back { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 6px; padding: 7px 10px 9px; border: 0; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; background: transparent; font-size: 14px; font-weight: 600; text-align: left; }
 .build-head .menu-back::before { content: ""; width: 7px; height: 7px; border-left: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); }
 .build-head .menu-back:hover { background: var(--panel); }
@@ -198,7 +203,9 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .rename-row input:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 53, 148, 0.12); }
 .rename-row input:disabled { background: var(--panel); color: var(--muted); }
 .menu-note { margin: 0; font-size: 12px; color: var(--muted); }
-.key-menu .legend { flex-direction: column; align-items: flex-start; gap: 6px; margin: 0; }
+.key-menu .legend { flex-direction: column; align-items: flex-start; gap: 10px; margin: 0; }
+.key-menu .chip { padding: 4px 12px; border-radius: 6px; font-size: 14px; }
+.key-menu .chip.question { padding: 4px 16px; clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 9px 100%, 0 50%); }
 
 /* Zoom, in the diagram's corner, with a line on how to use the diagram. Moves left of the block
    editor when it's open. */

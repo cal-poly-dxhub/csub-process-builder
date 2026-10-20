@@ -45,6 +45,7 @@ const processFind = $<HTMLInputElement>("#process-find");
 const processList = $<HTMLElement>("#process-list");
 const historyList = $<HTMLElement>("#history-list");
 const historyCount = $<HTMLElement>("#history-count");
+const historyButton = $<HTMLButtonElement>("#history-button");
 const stateLabel = $<HTMLElement>("#state");
 const notice = $<HTMLElement>("#notice");
 const inspector = $<HTMLElement>("#inspector");
@@ -516,6 +517,7 @@ function lock(on: boolean) {
   view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
   app.classList.toggle("locked", on);
   processButton.disabled = on;
+  historyButton.disabled = on;
   closeMenus();
   showState();
   drawInspector();
@@ -670,7 +672,8 @@ function fail(e: unknown) {
 }
 const clearNotice = () => (notice.textContent = "");
 
-// Small popovers under a button: the process menu and the diagram's Key. One open at a time.
+// Small popovers under a button: the process menu, Version history, the diagram's Key. One open at
+// a time.
 const menus: { button: HTMLButtonElement; menu: HTMLElement }[] = [];
 const openMenus = () => menus.some((m) => !m.menu.hidden);
 function closeMenus() {
@@ -694,11 +697,11 @@ function popover(button: HTMLButtonElement, menu: HTMLElement, opened?: () => vo
 document.addEventListener("click", (e) => {
   if (!(e.target as Element).closest(".menu")) closeMenus();
 });
+popover(historyButton, $("#history-menu"), () => historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" }));
 popover($("#key-button"), $("#key-menu"));
 
-// The process menu, under its name: this process's actions (Rename, Version history, Delete), then
-// switching to another or starting one. Rename and Version history each open in the menu, with a
-// way back at the top.
+// The process menu, under its name: this process's actions (Rename, Delete), then switching to
+// another or starting one. Rename opens in the menu, with a way back at the top.
 const processMenu = $<HTMLElement>("#process-menu");
 function menuView(name: string) {
   processMenu.querySelectorAll<HTMLElement>(".menu-view").forEach((v) => (v.hidden = v.dataset.view !== name));
@@ -710,10 +713,6 @@ popover(processButton, processMenu, () => {
   processFind.focus();
 });
 processMenu.querySelectorAll(".menu-back").forEach((b) => b.addEventListener("click", () => menuView("main")));
-$("#history-open").addEventListener("click", () => {
-  menuView("history");
-  historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" });
-});
 
 // Rename: a new version with the new title. It waits for unsaved changes to be saved or discarded,
 // so it never saves edits nobody meant to keep.
