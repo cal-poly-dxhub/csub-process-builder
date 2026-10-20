@@ -44,6 +44,7 @@ const processButton = $<HTMLButtonElement>("#process-button");
 const processFind = $<HTMLInputElement>("#process-find");
 const processList = $<HTMLElement>("#process-list");
 const historyList = $<HTMLElement>("#history-list");
+const historyCount = $<HTMLElement>("#history-count");
 const stateLabel = $<HTMLElement>("#state");
 const notice = $<HTMLElement>("#notice");
 const inspector = $<HTMLElement>("#inspector");
@@ -627,8 +628,6 @@ function edited(): boolean {
 
 // The Build header: where the open version stands, and only the buttons that apply to that.
 const buttons = {
-  history: $<HTMLButtonElement>("#history-button"),
-  settings: $<HTMLButtonElement>("#proc-settings"),
   latest: $<HTMLButtonElement>("#latest"),
   discard: $<HTMLButtonElement>("#discard"),
   save: $<HTMLButtonElement>("#save"),
@@ -647,10 +646,10 @@ function showState() {
   let sub = "";
   // While the assistant works, the line keeps saying which version it started from; its edits
   // show on the diagram, and the buttons wait until it's done.
-  if (!busy && edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["history", "settings", "discard", "save"]];
-  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["history", "settings", "latest", "restore"]];
-  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", ["history", "settings"]];
-  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["history", "settings", "publish"]];
+  if (!busy && edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["discard", "save"]];
+  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["latest", "restore"]];
+  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", []];
+  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["publish"]];
   if (busy) shown = [];
   if (live && live !== n) sub = `Staff see version ${live}`;
   stateLabel.className = `state ${tone}`;
@@ -671,7 +670,7 @@ function fail(e: unknown) {
 }
 const clearNotice = () => (notice.textContent = "");
 
-// Small popovers under a button: the process menu, History, the diagram's Key. One open at a time.
+// Small popovers under a button: the process menu and the diagram's Key. One open at a time.
 const menus: { button: HTMLButtonElement; menu: HTMLElement }[] = [];
 const openMenus = () => menus.some((m) => !m.menu.hidden);
 function closeMenus() {
@@ -695,19 +694,33 @@ function popover(button: HTMLButtonElement, menu: HTMLElement, opened?: () => vo
 document.addEventListener("click", (e) => {
   if (!(e.target as Element).closest(".menu")) closeMenus();
 });
-popover(processButton, $("#process-menu"), () => {
+popover($("#key-button"), $("#key-menu"));
+
+// The process menu, under its name: this process's actions (Rename, Version history, Delete), then
+// switching to another or starting one. Rename and Version history each open in the menu, with a
+// way back at the top.
+const processMenu = $<HTMLElement>("#process-menu");
+function menuView(name: string) {
+  processMenu.querySelectorAll<HTMLElement>(".menu-view").forEach((v) => (v.hidden = v.dataset.view !== name));
+}
+popover(processButton, processMenu, () => {
+  menuView("main");
   processFind.value = "";
   showProcesses();
   processFind.focus();
 });
-popover(buttons.history, $("#history-menu"), () => historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" }));
-popover($("#key-button"), $("#key-menu"));
+processMenu.querySelectorAll(".menu-back").forEach((b) => b.addEventListener("click", () => menuView("main")));
+$("#history-open").addEventListener("click", () => {
+  menuView("history");
+  historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" });
+});
 
-// This process: rename it (a new version with the new title) or delete it. Renaming waits for
-// unsaved changes to be saved or discarded, so it never saves edits nobody meant to keep.
+// Rename: a new version with the new title. It waits for unsaved changes to be saved or discarded,
+// so it never saves edits nobody meant to keep.
 const renameInput = $<HTMLInputElement>("#rename-input");
 const renameNote = $<HTMLElement>("#rename-note");
-popover(buttons.settings, $("#proc-settings-menu"), () => {
+$("#rename-open").addEventListener("click", () => {
+  menuView("rename");
   renameInput.value = loaded?.title ?? "";
   const blocked = edited();
   renameInput.disabled = blocked;
@@ -770,6 +783,7 @@ async function refreshVersions() {
 
 function showVersions() {
   const live = proc?.published?.version;
+  historyCount.textContent = `${versions.length} version${versions.length === 1 ? "" : "s"}`;
   historyList.replaceChildren(
     ...versions.map((v) =>
       el(

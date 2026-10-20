@@ -28,40 +28,41 @@
     <!-- Which process, where it stands, and the one or two things to do about it. -->
     <header class="build-head">
       <div class="pop">
-        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Switch process">
+        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Rename, versions, delete, or switch process">
           <span id="process-title"></span><span class="chev" aria-hidden="true"></span>
         </button>
+        <!-- Everything about the process hangs off its name: this one's actions, then the others. -->
         <div id="process-menu" class="menu process-menu" hidden>
-          <input id="process-find" type="search" class="menu-find" placeholder="Find a process" aria-label="Find a process">
-          <ul id="process-list" class="menu-list"></ul>
-          <button id="new" type="button" class="menu-new">New process</button>
+          <div class="menu-view" data-view="main">
+            <p class="menu-head">This process</p>
+            <button id="rename-open" type="button" class="menu-row">Rename</button>
+            <button id="history-open" type="button" class="menu-row">Version history <span id="history-count" class="menu-row-meta"></span></button>
+            <button id="delete-process" type="button" class="menu-row danger">Delete</button>
+            <div class="menu-sep"></div>
+            <p class="menu-head">Switch to</p>
+            <input id="process-find" type="search" class="menu-find" placeholder="Find a process" aria-label="Find a process">
+            <ul id="process-list" class="menu-list"></ul>
+            <button id="new" type="button" class="menu-new">New process</button>
+          </div>
+          <div class="menu-view" data-view="history" hidden>
+            <button type="button" class="menu-back">Version history</button>
+            <ul id="history-list" class="menu-list"></ul>
+          </div>
+          <div class="menu-view" data-view="rename" hidden>
+            <button type="button" class="menu-back">Rename</button>
+            <form id="rename-form" class="rename-form">
+              <div class="rename-row">
+                <input id="rename-input" type="text" required autocomplete="off" aria-label="New name">
+                <button id="rename" type="submit" class="primary">Rename</button>
+              </div>
+              <p id="rename-note" class="menu-note"></p>
+            </form>
+          </div>
         </div>
       </div>
       <span id="state" class="state"></span>
       <span id="notice" class="notice" role="alert"></span>
       <div class="head-actions">
-        <div class="pop">
-          <button id="history-button" type="button" aria-haspopup="true" aria-expanded="false" title="Every saved version">History</button>
-          <div id="history-menu" class="menu history-menu" hidden>
-            <p class="menu-head">Versions, newest first</p>
-            <ul id="history-list" class="menu-list"></ul>
-          </div>
-        </div>
-        <div class="pop">
-          <button id="proc-settings" type="button" class="icon-btn" aria-haspopup="true" aria-expanded="false" title="This process: rename or delete" aria-label="Process settings"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-          <div id="proc-settings-menu" class="menu proc-menu" hidden>
-            <p class="menu-head">This process</p>
-            <form id="rename-form" class="rename-form">
-              <label for="rename-input">Name</label>
-              <div class="rename-row">
-                <input id="rename-input" type="text" required autocomplete="off">
-                <button id="rename" type="submit" class="primary">Rename</button>
-              </div>
-              <p id="rename-note" class="menu-note"></p>
-            </form>
-            <button id="delete-process" type="button" class="menu-danger">Delete this process</button>
-          </div>
-        </div>
         <button id="latest" type="button">Back to latest</button>
         <button id="discard" type="button" title="Put back the version you opened">Discard</button>
         <button id="save" type="button" class="primary">Save</button>
