@@ -443,15 +443,14 @@ a.button:hover, .now button:hover { border-color: var(--brand); color: var(--bra
 .now button.primary:hover { background: var(--brand-dark); color: #fff; }
 .now {
   border: 1px solid var(--brand-line);
-  border-left: 4px solid var(--brand);
-  border-radius: 8px;
+  border-radius: 10px;
   padding: 16px 18px;
   background: #fff;
 }
 .now h2 { margin: 0 0 6px; font-size: 17px; }
-.now.ai { border-color: #d9a3a1; border-left-color: #b85450; border-style: dashed; background: #fdf5f5; }
-.now.end { border-color: #b9d6b5; border-left-color: var(--green); }
-.now.stopped { border-color: #f0c4c4; border-left-color: var(--red); background: #fff7f7; }
+.now.ai { border-color: #d9a3a1; border-style: dashed; background: #fdf5f5; }
+.now.end { border-color: #b9d6b5; }
+.now.stopped { border-color: #f0c4c4; background: #fff7f7; }
 .answers { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .answer.previous { border-color: var(--brand); }
 .answer.drafted { border-color: #b85450; border-style: dashed; }

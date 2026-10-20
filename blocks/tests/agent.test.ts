@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
 import { describe, expect, test } from "vitest";
-import { busy, costOf, edit, firstMessage, MAX_ROUNDS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
+import { busy, costOf, draftCap, edit, firstMessage, MAX_ROUNDS, PRICES, problemsOf, type Event, type Input, type Model } from "../server/agent.ts";
 import { fakeModel, modelName, thinkingFor } from "../server/model.ts";
 import { SYSTEM } from "../server/prompt.ts";
 import type { Doc } from "../src/sources.ts";
@@ -87,6 +87,46 @@ describe("the AI's three things", () => {
   test("the instructions carry the schema", () => {
     expect(SYSTEM).toContain('"$id":"process.schema.json"');
     expect(SYSTEM).toContain("Never copy personal details");
+  });
+});
+
+describe("a first draft keeps to 15 blocks", () => {
+  const skeleton = JSON.stringify({ id: "x", title: "X", start: "start", blocks: [{ id: "start", type: "info", title: "Not written yet", text: "." }] });
+  // A page of n info blocks in a row, the last one an end.
+  const long = (n: number) =>
+    JSON.stringify({ id: "x", title: "X", start: "b0", blocks: Array.from({ length: n }, (_, i) => ({ id: `b${i}`, type: "info", title: `Step ${i}`, text: "Do this.", ...(i < n - 1 && { arrows: [{ to: `b${i + 1}` }] }) })) });
+
+  test("a first draft gets 15, a change none, and a size in the request wins", () => {
+    expect(SYSTEM).toContain("a first draft (a new page, or redrafting the page from the documents) has at most 15 blocks");
+    expect(draftCap(skeleton, "Make it about travel")).toBe(15); // a new process
+    expect(draftCap(text, "Draft this process from its documents.")).toBe(15);
+    expect(draftCap(text, "Redraft it, shorter")).toBe(15);
+    expect(draftCap(text, "Make the help text plainer")).toBeUndefined(); // a change, not a draft
+    expect(draftCap(skeleton, "Draft it in 20 blocks")).toBe(20);
+    expect(draftCap(text, "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.")).toBe(15);
+    expect(draftCap(text, "Cut it down to 10 steps")).toBe(10);
+    expect(draftCap(skeleton, "Draft it, no limit on size")).toBeUndefined();
+  });
+
+  test("past the cap, the AI is told; the person's own list isn't", () => {
+    expect(problemsOf(long(15), [], 15).lines).toEqual([]);
+    expect(problemsOf(long(17), [], 15).lines).toEqual([
+      "warning: the page: it has 17 blocks, and this draft should have at most 15. Combine steps the person does at the same moment, or leave out what they don't need; if a rule from the documents doesn't fit, list it as an open question.",
+    ]);
+    expect(problemsOf(long(17), []).lines).toEqual([]);
+  });
+
+  test("in a run: a 17-block draft hears about it, and so it's cut back", async () => {
+    const { model, sent } = scripted([
+      { content: [use("write_json", { json: long(17) })] },
+      { content: [use("write_json", { json: long(14) }, "t2")] },
+      { content: [say("Summary: fourteen steps.\nOpen questions:\n- None")], stop: "end_turn" },
+    ]);
+    const events = await all(model, input({ json: skeleton, request: "Write this process from its documents." }));
+    const after = (sent[1].at(-1)!.content as Anthropic.ToolResultBlockParam[])[0].content as string;
+    expect(after).toContain("it has 17 blocks, and this draft should have at most 15");
+    const edits = events.filter((e): e is Extract<Event, { type: "edit" }> => e.type === "edit");
+    expect(edits.map((e) => e.problems.length)).toEqual([1, 0]);
   });
 });
 

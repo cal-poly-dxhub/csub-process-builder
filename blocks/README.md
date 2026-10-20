@@ -108,7 +108,9 @@ count once, however many). It ends with a summary and the
 open questions the documents don't settle, and the result is saved as a new version. Each
 request starts fresh. Claude Sonnet 5.5 with thinking off by default (`us.` cross-region profile,
 csub-admin), effort high; `BLOCKS_MODEL` picks another and `BLOCKS_THINKING=on` turns thinking on.
-The documents and instructions are cached between rounds.
+The documents and instructions are cached between rounds. A first draft (a new process, or a request to draft or redraft it) keeps to 15 blocks unless the
+request gives a size of its own ("in 20 blocks"); past that, it hears so with its problems
+(`draftCap` in `server/agent.ts`). The person's own problem list doesn't show it.
 
 **The baseline eval.** Hospitality is the AI's worked example; student hire is held back as the
 test. `npm run eval` gives the AI the made-up student hire documents (the two PDFs and

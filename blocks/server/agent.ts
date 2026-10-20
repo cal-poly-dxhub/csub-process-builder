@@ -114,17 +114,42 @@ function where(path: Path, value: unknown): string {
   return out || "the page";
 }
 
-// The page's problems, as the person sees them: broken JSON, the checker, the documents.
-export function problemsOf(json: string, docs: Doc[]): { lines: string[]; errors: number } {
+// A first draft keeps to this many blocks unless the request sets a size of its own.
+export const FIRST_DRAFT_BLOCKS = 15;
+
+const blocksIn = (json: string) => {
+  try {
+    const b = (JSON.parse(json) as { blocks?: unknown }).blocks;
+    return Array.isArray(b) ? b.length : 0;
+  } catch {
+    return 0;
+  }
+};
+
+// The most blocks this run's page should have. A size in the request wins ("in 20 blocks", "a
+// maximum of 12 blocks"; "no limit" for none). Otherwise a first draft, a new process (a block at
+// most) or a request to draft or redraft it, gets FIRST_DRAFT_BLOCKS, and a change gets no cap.
+export function draftCap(json: string, request: string): number | undefined {
+  const size = /\b(\d+)\s*(?:blocks?|steps?|boxes)\b/i.exec(request);
+  if (size) return Number(size[1]);
+  if (/\bno (?:block |size )?(?:limit|cap)\b/i.test(request)) return undefined;
+  return blocksIn(json) <= 1 || /\b(re)?draft/i.test(request) ? FIRST_DRAFT_BLOCKS : undefined;
+}
+
+// The page's problems, as the person sees them: broken JSON, the checker, the documents. With a
+// cap (draftCap), a page past it is one more, for the AI only.
+export function problemsOf(json: string, docs: Doc[], cap?: number): { lines: string[]; errors: number } {
   const r = read(json);
   if (r.syntax.length) {
     return { lines: r.syntax.map((s) => `error: the JSON doesn't parse at character ${s.range.from}: ${s.message}`), errors: r.syntax.length };
   }
   const problems: Problem[] = [...check(r.value), ...sourceProblems(r.value, docs)];
-  return {
-    lines: problems.map((p) => `${p.level}: ${where(p.path, r.value)}: ${p.message}`),
-    errors: problems.filter((p) => p.level === "error").length,
-  };
+  const lines = problems.map((p) => `${p.level}: ${where(p.path, r.value)}: ${p.message}`);
+  const n = blocksIn(json);
+  if (cap !== undefined && n > cap) {
+    lines.push(`warning: the page: it has ${n} blocks, and this draft should have at most ${cap}. Combine steps the person does at the same moment, or leave out what they don't need; if a rule from the documents doesn't fit, list it as an open question.`);
+  }
+  return { lines, errors: problems.filter((p) => p.level === "error").length };
 }
 
 const listed = (lines: string[]) => (lines.length ? lines.map((l) => `- ${l}`).join("\n") : "None.");
@@ -181,6 +206,7 @@ export function firstMessage(input: Input): Anthropic.MessageParam {
 
 export async function* edit(model: Model, input: Input, signal?: AbortSignal, waits: number[] = RETRY_WAITS): AsyncGenerator<Event> {
   const docs = input.docs.map((d) => d.doc);
+  const cap = draftCap(input.json, input.request);
   const messages: Anthropic.MessageParam[] = [firstMessage(input)];
   const usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   let page = input.json;
@@ -263,7 +289,7 @@ export async function* edit(model: Model, input: Input, signal?: AbortSignal, wa
       }
       page = next;
       edited = true;
-      const now = problemsOf(page, docs);
+      const now = problemsOf(page, docs, cap);
       yield { type: "edit", tool: call.name, json: page, problems: now.lines, errors: now.errors };
       results.push({ type: "tool_result", tool_use_id: call.id, content: `Applied. The page's problems now:\n${listed(now.lines)}` });
     }
