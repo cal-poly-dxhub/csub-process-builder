@@ -9,10 +9,10 @@ npm run setup      # once: creates the catalog table if it isn't there
 npm run move-catalog                 # once: copies the old one-item-per-version table into it
 npm run dev        # the page at http://localhost:5173: Build (the AI left; Diagram and Run right) and Processes
                    # add ?json to the address for the developer view: the JSON editor and the run's details
-BLOCKS_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
-BLOCKS_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
+ADMIN_ASSISTANT_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
+ADMIN_ASSISTANT_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
 npm test           # checker, model and layout
-BLOCKS_TEST_DYNAMO=1 npm test        # also the catalog checks on a throwaway DynamoDB table
+ADMIN_ASSISTANT_TEST_DYNAMO=1 npm test        # also the catalog checks on a throwaway DynamoDB table
 npm run typecheck
 npm run browser    # the demo in headless Chromium, see tests/browser.mjs
 npm run eval                                                            # the baseline eval, below
@@ -96,7 +96,7 @@ process id (docs/platform.drawio, page 7):
 Opening a process is one query. The `processes` index holds only the `process` rows, so the list
 is one query too. Versions never change: Save makes a new one, and going back is opening an old one
 and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
-lists those. Until there's a sign-in, who saved or published is `BLOCKS_USER` (default "Local
+lists those. Until there's a sign-in, who saved or published is `ADMIN_ASSISTANT_USER` (default "Local
 user"). The old table, `admin-assistant-processes`, is left as it was by `npm run move-catalog`.
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
@@ -109,7 +109,7 @@ open questions the documents don't settle, and the result is saved as a new vers
 work as a conversation: the page keeps it in memory only and sends the last ten requests with the
 replies they got (not the edits or old pages); reloading, another process or New conversation ends
 it. Claude Sonnet 5.5 with thinking off by default (`us.` cross-region profile,
-csub-admin), effort high; `BLOCKS_MODEL` picks another and `BLOCKS_THINKING=on` turns thinking on.
+csub-admin), effort high; `ADMIN_ASSISTANT_MODEL` picks another and `ADMIN_ASSISTANT_THINKING=on` turns thinking on.
 The documents and instructions are cached between rounds. A first draft (a new process, or a request to draft or redraft it) keeps to 15 blocks unless the
 request gives a size of its own ("in 20 blocks"); past that, it hears so with its problems
 (`draftCap` in `server/agent.ts`). The person's own problem list doesn't show it.

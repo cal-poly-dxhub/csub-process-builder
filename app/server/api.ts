@@ -352,13 +352,13 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   throw new HttpError(404, "Not found");
 }
 
-// The local server: no sign-in, and everyone is the one local builder. BLOCKS_AUTH=fake, for the
+// The local server: no sign-in, and everyone is the one local builder. ADMIN_ASSISTANT_AUTH=fake, for the
 // browser checks, serves a config.json that makes the page sign in, and takes any token at its
 // word.
 export function api(): Plugin {
   let ready: Promise<Service> | undefined;
   return {
-    name: "blocks-api",
+    name: "admin-assistant-api",
     configureServer(server) {
       if (process.env.VITEST) return; // unit tests run without the API, and never reach AWS
       const options = optionsFrom(process.env, server.config.root);

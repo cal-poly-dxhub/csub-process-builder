@@ -39,7 +39,7 @@ export function cognitoVerifier(userPoolId: string, clientId: string): Verifier 
   };
 }
 
-// For the browser checks only (BLOCKS_AUTH=fake): the token's payload, taken at its word.
+// For the browser checks only (ADMIN_ASSISTANT_AUTH=fake): the token's payload, taken at its word.
 export function fakeVerifier(): Verifier {
   return {
     async verify(token) {

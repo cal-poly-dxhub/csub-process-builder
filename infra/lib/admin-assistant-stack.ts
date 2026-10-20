@@ -110,12 +110,12 @@ export class AdminAssistantStack extends Stack {
         AWS_LAMBDA_EXEC_WRAPPER: "/opt/bootstrap",
         AWS_LWA_INVOKE_MODE: "response_stream", // the adapter's half of streaming; the Function URL's is below
         PORT: String(API_PORT),
-        BLOCKS_TABLE: table.tableName,
-        BLOCKS_BUCKET: docs.bucketName,
+        ADMIN_ASSISTANT_TABLE: table.tableName,
+        ADMIN_ASSISTANT_BUCKET: docs.bucketName,
         // By name, not value: the pool's invite email names the site, the site sends /api here,
         // so this function naming the pool would be a cycle. lambda.ts reads it at start.
-        BLOCKS_AUTH_PARAMETER: authParameter,
-        BLOCKS_SEED: "0", // the examples aren't seeded; the move script brings the real catalog
+        ADMIN_ASSISTANT_AUTH_PARAMETER: authParameter,
+        ADMIN_ASSISTANT_SEED: "0", // the examples aren't seeded; the move script brings the real catalog
       },
     });
     table.grantReadWriteData(api);
@@ -207,7 +207,7 @@ export class AdminAssistantStack extends Stack {
       disableOAuth: true,
     });
 
-    // The ids the Lambda trusts, by name (see BLOCKS_AUTH_PARAMETER above).
+    // The ids the Lambda trusts, by name (see ADMIN_ASSISTANT_AUTH_PARAMETER above).
     new ssm.StringParameter(this, "AuthParameter", {
       parameterName: authParameter,
       stringValue: JSON.stringify({ userPoolId: userPool.userPoolId, clientId: client.userPoolClientId }),

@@ -570,4 +570,4 @@ if (args.rescore) {
   }
   await compare();
 } else if (args.compare) await compare();
-else await evaluate({ ...args, fake: args.fake || process.env.BLOCKS_FAKE_MODEL === "1" });
+else await evaluate({ ...args, fake: args.fake || process.env.ADMIN_ASSISTANT_FAKE_MODEL === "1" });

@@ -14,7 +14,7 @@ const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "blocks-test-"));
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
 // The same checks for the local file and the DynamoDB table. The table's run makes a throwaway
-// table in AWS and deletes it after: BLOCKS_TEST_DYNAMO=1 npm test (needs the AWS sign-in).
+// table in AWS and deletes it after: ADMIN_ASSISTANT_TEST_DYNAMO=1 npm test (needs the AWS sign-in).
 function catalogChecks(make: () => Catalog) {
   const by = "Pat Example";
   const make1 = (c: Catalog, id: string, title: string) => c.create({ id, json: JSON.stringify({ title, description: `About ${title}` }), owner: "Office", note: "New process", sources: [], by });
@@ -111,7 +111,7 @@ describe("catalog (local file)", () => {
   });
 });
 
-describe.skipIf(!process.env.BLOCKS_TEST_DYNAMO)("catalog (DynamoDB, a throwaway table)", () => {
+describe.skipIf(!process.env.ADMIN_ASSISTANT_TEST_DYNAMO)("catalog (DynamoDB, a throwaway table)", () => {
   const table = `admin-assistant-test-${Date.now()}`;
   let client: DynamoDBClient;
   let n = 0;

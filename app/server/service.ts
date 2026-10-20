@@ -32,24 +32,24 @@ export interface Options {
 }
 
 export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
-  const auth = env.BLOCKS_AUTH === "fake" ? "fake" : env.BLOCKS_USER_POOL_ID && env.BLOCKS_CLIENT_ID ? { userPoolId: env.BLOCKS_USER_POOL_ID, clientId: env.BLOCKS_CLIENT_ID } : undefined;
+  const auth = env.ADMIN_ASSISTANT_AUTH === "fake" ? "fake" : env.ADMIN_ASSISTANT_USER_POOL_ID && env.ADMIN_ASSISTANT_CLIENT_ID ? { userPoolId: env.ADMIN_ASSISTANT_USER_POOL_ID, clientId: env.ADMIN_ASSISTANT_CLIENT_ID } : undefined;
   return {
     root,
-    data: env.BLOCKS_DATA ? path.resolve(root, env.BLOCKS_DATA) : path.join(root, ".data"),
-    offline: env.BLOCKS_OFFLINE === "1",
-    fakeModel: env.BLOCKS_FAKE_MODEL === "1",
-    profile: env.BLOCKS_AWS_PROFILE ?? "csub-admin",
-    region: env.BLOCKS_AWS_REGION ?? env.AWS_REGION ?? "us-west-2",
-    table: env.BLOCKS_TABLE ?? "admin-assistant-catalog",
-    bucket: env.BLOCKS_BUCKET || undefined,
+    data: env.ADMIN_ASSISTANT_DATA ? path.resolve(root, env.ADMIN_ASSISTANT_DATA) : path.join(root, ".data"),
+    offline: env.ADMIN_ASSISTANT_OFFLINE === "1",
+    fakeModel: env.ADMIN_ASSISTANT_FAKE_MODEL === "1",
+    profile: env.ADMIN_ASSISTANT_AWS_PROFILE ?? "csub-admin",
+    region: env.ADMIN_ASSISTANT_AWS_REGION ?? env.AWS_REGION ?? "us-west-2",
+    table: env.ADMIN_ASSISTANT_TABLE ?? "admin-assistant-catalog",
+    bucket: env.ADMIN_ASSISTANT_BUCKET || undefined,
     auth,
-    user: env.BLOCKS_USER ?? "Local user",
-    seed: env.BLOCKS_SEED !== "0",
+    user: env.ADMIN_ASSISTANT_USER ?? "Local user",
+    seed: env.ADMIN_ASSISTANT_SEED !== "0",
     // A US cross-region inference profile: inference stays in US regions. Sonnet 5.5 with thinking
     // off: in the baseline eval (2026-10-06) it passed every scenario Opus 5 did, several times
     // faster and cheaper (npm run eval).
-    model: env.BLOCKS_MODEL ?? "us.anthropic.claude-sonnet-5-5",
-    thinking: env.BLOCKS_THINKING === "on" ? "on" : "off",
+    model: env.ADMIN_ASSISTANT_MODEL ?? "us.anthropic.claude-sonnet-5-5",
+    thinking: env.ADMIN_ASSISTANT_THINKING === "on" ? "on" : "off",
   };
 }
 

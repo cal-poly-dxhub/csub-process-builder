@@ -19,7 +19,7 @@ import { chromium } from "playwright-core";
 import { createServer } from "vite";
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = process.env.OUT || path.join(os.tmpdir(), "blocks-browser");
+const OUT = process.env.OUT || path.join(os.tmpdir(), "admin-assistant-browser");
 fs.mkdirSync(OUT, { recursive: true });
 
 function findChrome() {
@@ -43,9 +43,9 @@ const check = (name, ok, detail = "") => {
 };
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
-process.env.BLOCKS_OFFLINE = "1";
-process.env.BLOCKS_FAKE_MODEL = "1";
-process.env.BLOCKS_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-data-"));
+process.env.ADMIN_ASSISTANT_OFFLINE = "1";
+process.env.ADMIN_ASSISTANT_FAKE_MODEL = "1";
+process.env.ADMIN_ASSISTANT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "admin-assistant-data-"));
 const server = await createServer({ root: ROOT, logLevel: "error", server: { port: 5199 } });
 await server.listen();
 const URL = server.resolvedUrls.local[0];
@@ -583,10 +583,10 @@ try {
 
   check("no console or page errors", errors.length === 0, errors.join(" | "));
 
-  // Signed in: a second server with the fake sign-in (BLOCKS_AUTH=fake), the way the deployed app
+  // Signed in: a second server with the fake sign-in (ADMIN_ASSISTANT_AUTH=fake), the way the deployed app
   // works minus Cognito. Any email signs in; one with "builder" in it is a builder.
-  process.env.BLOCKS_AUTH = "fake";
-  process.env.BLOCKS_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-data-auth-"));
+  process.env.ADMIN_ASSISTANT_AUTH = "fake";
+  process.env.ADMIN_ASSISTANT_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "admin-assistant-data-auth-"));
   const authServer = await createServer({ root: ROOT, logLevel: "error", server: { port: 5198 } });
   await authServer.listen();
   const authUrl = authServer.resolvedUrls.local[0];

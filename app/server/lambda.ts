@@ -24,8 +24,8 @@ async function authFromParameter(name: string, region: string): Promise<{ userPo
 
 async function boot(): Promise<Service> {
   const options = optionsFrom(process.env, process.cwd());
-  if (!options.auth && process.env.BLOCKS_AUTH_PARAMETER) options.auth = await authFromParameter(process.env.BLOCKS_AUTH_PARAMETER, options.region);
-  if (!options.auth) throw new Error("No sign-in configured: set BLOCKS_AUTH_PARAMETER, or BLOCKS_USER_POOL_ID and BLOCKS_CLIENT_ID");
+  if (!options.auth && process.env.ADMIN_ASSISTANT_AUTH_PARAMETER) options.auth = await authFromParameter(process.env.ADMIN_ASSISTANT_AUTH_PARAMETER, options.region);
+  if (!options.auth) throw new Error("No sign-in configured: set ADMIN_ASSISTANT_AUTH_PARAMETER, or ADMIN_ASSISTANT_USER_POOL_ID and ADMIN_ASSISTANT_CLIENT_ID");
   const service = await start(options);
   log(`blocks: catalog in ${service.where}; documents in ${service.docs.where}; model ${options.model}`);
   return service;

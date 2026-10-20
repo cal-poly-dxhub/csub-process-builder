@@ -20,8 +20,8 @@ let base = "";
 let who: Who = BUILDER;
 
 beforeAll(async () => {
-  const data = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-api-"));
-  service = await start(optionsFrom({ BLOCKS_OFFLINE: "1", BLOCKS_FAKE_MODEL: "1", BLOCKS_DATA: data }, ROOT));
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "admin-assistant-api-"));
+  service = await start(optionsFrom({ ADMIN_ASSISTANT_OFFLINE: "1", ADMIN_ASSISTANT_FAKE_MODEL: "1", ADMIN_ASSISTANT_DATA: data }, ROOT));
   server = http.createServer((req, res) => {
     route(service, req, res, () => {}, who).catch((e) => {
       res.statusCode = (e as { status?: number }).status ?? 500;
