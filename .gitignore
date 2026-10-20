@@ -19,8 +19,12 @@ cdk.context.json
 *.log
 npm-debug.log*
 
-# Editors and the OS; draw.io's backup while a diagram is open
+# Editors and the OS; draw.io's backup and draft files while a diagram is open
 .DS_Store
 .vscode/
 .idea/
 *.bkp
+*.dtmp
+
+# The working plan stays local; docs/ holds the diagrams
+docs/plan.md
