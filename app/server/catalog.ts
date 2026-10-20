@@ -422,7 +422,7 @@ export class TableCatalog implements Catalog {
     return keys.length;
   }
 
-  // For moving rows in from elsewhere (scripts/move-catalog.ts): written only if not there yet.
+  // For copying rows in from elsewhere (scripts/copy-catalog.ts): written only if not there yet.
   async putNew(row: Record<string, unknown>): Promise<boolean> {
     try {
       await this.db.send(new PutCommand({ TableName: this.table, Item: row, ConditionExpression: "attribute_not_exists(#id)", ExpressionAttributeNames: { "#id": "id" } }));

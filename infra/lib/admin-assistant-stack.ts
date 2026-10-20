@@ -48,7 +48,7 @@ export class AdminAssistantStack extends Stack {
     }
 
     // The catalog: one table grouped by process (app/server/catalog.ts), with the "processes"
-    // index over the process rows. Named, so the move script and local tools can point at it.
+    // index over the process rows. Named, so copy-catalog and local tools can point at it.
     const table = new dynamodb.TableV2(this, "Catalog", {
       tableName: "admin-assistant",
       partitionKey: { name: "id", type: dynamodb.AttributeType.STRING },
@@ -115,7 +115,7 @@ export class AdminAssistantStack extends Stack {
         // By name, not value: the pool's invite email names the site, the site sends /api here,
         // so this function naming the pool would be a cycle. lambda.ts reads it at start.
         ADMIN_ASSISTANT_AUTH_PARAMETER: authParameter,
-        ADMIN_ASSISTANT_SEED: "0", // the examples aren't seeded; the move script brings the real catalog
+        ADMIN_ASSISTANT_SEED: "0", // the examples aren't seeded; copy-catalog brings the real catalog
       },
     });
     table.grantReadWriteData(api);

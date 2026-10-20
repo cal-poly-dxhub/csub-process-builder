@@ -89,7 +89,7 @@ export class DocStore implements Docs {
     this.where = `${dir} (local)`;
   }
 
-  // Kept for the eval and the move script, which describe files on disk.
+  // Kept for describing files on disk outside a store (the tests).
   static clean = cleanName;
   static typeOf = typeOf;
 

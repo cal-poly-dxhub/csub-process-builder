@@ -6,7 +6,6 @@ The building blocks every process is made of. `process.schema.json` defines the 
 npm install
 aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-admin, us-west-2)
 npm run setup      # once: creates the catalog table if it isn't there
-npm run move-catalog                 # once: copies the old one-item-per-version table into it
 npm run dev        # the page at http://localhost:5173: Build (the AI left; Diagram and Run right) and Processes
                    # add ?json to the address for the developer view: the JSON editor and the run's details
 ADMIN_ASSISTANT_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
@@ -97,7 +96,7 @@ Opening a process is one query. The `processes` index holds only the `process` r
 is one query too. Versions never change: Save makes a new one, and going back is opening an old one
 and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
 lists those. Until there's a sign-in, who saved or published is `ADMIN_ASSISTANT_USER` (default "Local
-user"). The old table, `admin-assistant-processes`, is left as it was by `npm run move-catalog`.
+user").
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the

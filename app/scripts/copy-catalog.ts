@@ -44,7 +44,7 @@ do {
   start = page.LastEvaluatedKey;
 } while (start);
 if (!rows.length) throw new Error(`${from} is empty`);
-if (!rows.every((r) => typeof r.row === "string")) throw new Error(`${from} isn't in the grouped layout (no "row"); run npm run move-catalog first`);
+if (!rows.every((r) => typeof r.row === "string")) throw new Error(`${from} isn't in the grouped layout (no "row")`);
 
 const ids = [...new Set(rows.map((r) => String(r.id)))].sort();
 for (const id of ids) {
