@@ -3,6 +3,7 @@
 // so far folds away under the step, each with a way back to change it. Build's Run tab and the
 // Processes screen both draw it.
 
+import { saveAs } from "./api.ts";
 import { madeUpFile, type Sample } from "./demo.ts";
 import { readFields, type At, type FieldSpec, type FileRef, type Run, type Step, type Values } from "./engine.ts";
 import { fillPdf } from "./files.ts";
@@ -17,7 +18,7 @@ export interface Handlers {
   restart(): void;
   select(path: Path): void; // show this place in the JSON
   upload(file: File): FileRef;
-  fileUrl(name: string): string | undefined; // where to download one of the process's documents
+  doc(name: string): { key: string; bytes(): Promise<ArrayBuffer> } | undefined; // one of the process's documents, if it has it
   rewind(line: number): void; // back to an earlier answer, to change it
   back?: () => void; // one step back; drawn as a Back link above the step when given
   samples?: () => Promise<Record<string, Sample>>; // demo answers: forms get a small Autofill button
@@ -82,6 +83,21 @@ function prose(text: string): HTMLElement[] {
   return out;
 }
 
+// A button that fetches a document and hands it to the person.
+export function downloadButton(name: string, bytes: () => Promise<ArrayBuffer>, cls = "button"): HTMLElement {
+  const b = el("button", { type: "button", class: cls }, "Download");
+  b.addEventListener("click", async () => {
+    b.disabled = true;
+    try {
+      saveAs(name, await bytes(), name.endsWith(".pdf") ? "application/pdf" : "application/octet-stream");
+    } catch (e) {
+      b.textContent = (e as Error).message;
+    }
+    b.disabled = false;
+  });
+  return b;
+}
+
 // A document or link as one row: what it is, then the button for it.
 function docRow(kind: keyof typeof ICONS, title: string, sub: string, action: HTMLElement, cls = ""): HTMLElement {
   return el("div", { class: `g-doc ${cls}` }, el("span", { class: "g-doc-icon" }, icon(kind)), el("div", { class: "g-doc-text" }, el("p", { class: "g-doc-title" }, title), el("p", { class: "g-doc-sub" }, sub)), action);
@@ -89,9 +105,9 @@ function docRow(kind: keyof typeof ICONS, title: string, sub: string, action: HT
 
 function fillRow(s: Extract<Step, { kind: "fill" }>, on: Handlers): HTMLElement {
   const slot = el("span", { class: "g-wait" }, "Filling it in...");
-  const url = on.fileUrl(s.file);
-  (url ? fillPdf(url, s.values) : Promise.reject(new Error(`the process has no document named "${s.file}"`))).then(
-    (href) => slot.replaceChildren(el("a", { class: "button primary", href, download: `filled-${s.file}` }, "Download")),
+  const doc = on.doc(s.file);
+  (doc ? fillPdf(doc.key, doc.bytes, s.values) : Promise.reject(new Error(`the process has no document named "${s.file}"`))).then(
+    (blob) => slot.replaceChildren(el("button", { type: "button", class: "button primary", onclick: () => saveAs(`filled-${s.file}`, blob) }, "Download")),
     (e: Error) => slot.replaceChildren(el("span", { class: "err" }, `Couldn't fill the form: ${e.message}`)),
   );
   const filled = s.values.filter((v) => v.value);
@@ -128,12 +144,8 @@ function showStep(s: Step, on: Handlers): HTMLElement | null {
       );
     }
     case "file": {
-      const url = on.fileUrl(s.file);
-      return el(
-        "div",
-        { class: "shown", ...tag },
-        docRow("file", s.text || s.file, s.file, url ? el("a", { class: "button", href: url, download: s.file }, "Download") : el("span", { class: "err" }, "Missing")),
-      );
+      const doc = on.doc(s.file);
+      return el("div", { class: "shown", ...tag }, docRow("file", s.text || s.file, s.file, doc ? downloadButton(s.file, doc.bytes) : el("span", { class: "err" }, "Missing")));
     }
     case "link": {
       let host = s.url;

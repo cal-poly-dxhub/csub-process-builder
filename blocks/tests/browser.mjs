@@ -52,7 +52,7 @@ const URL = server.resolvedUrls.local[0];
 
 try {
   const browser = await chromium.launch({ executablePath: findChrome() });
-  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 } });
+  const page = await browser.newPage({ viewport: { width: 1600, height: 1000 }, acceptDownloads: true });
   const errors = [];
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
   page.on("pageerror", (e) => errors.push(e.message));
@@ -234,15 +234,11 @@ try {
   check("run: a failed AI step leaves the next step empty", (await page.inputValue("#f-purpose")) === "");
   await page.fill("#f-purpose", "Dinner for the visiting review panel.");
   await page.click(".now button.primary");
-  await page.waitForSelector(".g-fill a.button");
+  await page.waitForSelector(".g-fill button.button");
   check("run: done", (await where()) === "Done", await where());
-  const pdf = await page.$eval(".g-fill a.button", async (a) => {
-    const bytes = new Uint8Array(await (await fetch(a.href)).arrayBuffer());
-    let s = "";
-    bytes.forEach((b) => (s += String.fromCharCode(b)));
-    return btoa(s);
-  });
-  const form = (await PDFDocument.load(Buffer.from(pdf, "base64"))).getForm();
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click(".g-fill button.button")]);
+  check("run: the filled form downloads under its own name", download.suggestedFilename() === "filled-hospitality-request.pdf", download.suggestedFilename());
+  const form = (await PDFDocument.load(fs.readFileSync(await download.path()))).getForm();
   const got = Object.fromEntries(form.getFields().map((f) => [f.getName(), f.getText ? f.getText() : f.getSelected()]));
   check("run: the filled PDF has the answers", got.fund === "state" && got.meal === "dinner" && got.headcount === "10" && got.total === "500" && got.purpose === "Dinner for the visiting review panel.", JSON.stringify(got));
   check("run: seven notebook lines", (await lines()).length === 7, (await lines()).join(" | "));
@@ -396,7 +392,7 @@ try {
   await page.screenshot({ path: path.join(OUT, "8-ai-conversation.png") });
   await page.click(".ai-new");
   check("ai: New conversation starts over", (await page.isVisible(".ai-welcome")) && (await page.$$(".you-said")).length === 0);
-  await page.click('.docs li:has-text("notes.md") button');
+  await page.click('.docs li:has-text("notes.md") .doc-remove');
   await pause(500);
   check("ai: removing a document", (await docLines()).length === 1);
   await pick("student-hire");
@@ -534,6 +530,109 @@ try {
   check("page: back on Build", (await page.isVisible("#app")) && !(await page.isVisible("#library")));
 
   check("no console or page errors", errors.length === 0, errors.join(" | "));
+
+  // Signed in: a second server with the fake sign-in (BLOCKS_AUTH=fake), the way the deployed app
+  // works minus Cognito. Any email signs in; one with "builder" in it is a builder.
+  process.env.BLOCKS_AUTH = "fake";
+  process.env.BLOCKS_DATA = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-data-auth-"));
+  const authServer = await createServer({ root: ROOT, logLevel: "error", server: { port: 5198 } });
+  await authServer.listen();
+  const authUrl = authServer.resolvedUrls.local[0];
+  const seen = [];
+  const page2 = await browser.newPage({ viewport: { width: 1500, height: 900 } });
+  page2.on("pageerror", (e) => errors.push(e.message));
+  page2.on("request", (r) => r.url().includes("/api/") && seen.push({ url: r.url(), method: r.method(), headers: r.headers() }));
+  await page2.goto(authUrl);
+  await page2.waitForSelector(".gate-form");
+  check("sign in: the page opens on the sign-in screen, nothing else showing", (await page2.isVisible("#gate")) && !(await page2.isVisible(".screens")) && !(await page2.isVisible("#app")));
+  await page2.fill('.gate-form input[type="email"]', "nobody@example.edu");
+  await page2.fill('.gate-form input[type="password"]', "wrong");
+  await page2.click(".gate-form button.primary");
+  await pause(300);
+  check("sign in: a wrong email or password says so", (await page2.textContent(".gate-note")) === "That email or password isn't right.", await page2.textContent(".gate-note"));
+  await page2.screenshot({ path: path.join(OUT, "12-sign-in.png") });
+  await page2.fill('.gate-form input[type="email"]', "pat.builder@example.edu");
+  await page2.fill('.gate-form input[type="password"]', "temporary");
+  await page2.click(".gate-form button.primary");
+  await page2.waitForSelector('.gate-form h1:text-is("Choose your password")');
+  await page2.fill('.gate-form input[autocomplete="new-password"] >> nth=0', "Abcdefgh1234!");
+  await page2.fill('.gate-form input[autocomplete="new-password"] >> nth=1', "Abcdefgh1234?");
+  await page2.click(".gate-form button.primary");
+  check("sign in: a new password typed twice has to match", (await page2.textContent(".gate-note")) === "The two passwords don't match.");
+  await page2.fill('.gate-form input[autocomplete="new-password"] >> nth=1', "Abcdefgh1234!");
+  await page2.click(".gate-form button.primary");
+  await page2.waitForSelector(".node");
+  check("sign in: a builder lands on Build, with People in the bar and their initials top right", (await page2.isVisible("#app")) && (await page2.isVisible('.screen-tab[data-screen="people"]')) && (await page2.textContent("#who")) === "PB", await page2.textContent("#who"));
+  const status = seen.find((r) => r.url.endsWith("/api/status"));
+  check("signed in: every call carries the token", !!status && status.headers["x-admin-token"]?.startsWith("fake."), JSON.stringify(status?.headers).slice(0, 120));
+  const box0 = await (await page2.$('.node[data-block="0"]')).boundingBox();
+  await page2.mouse.click(box0.x + box0.width / 2, box0.y + box0.height / 2);
+  await pause(300);
+  await page2.fill(`#inspector [data-path='${JSON.stringify(["blocks", 0, "title"])}']`, "New or continuing hire");
+  await pause(800);
+  await page2.click("#save");
+  await pause(500);
+  const savedReq = seen.find((r) => r.method === "POST" && r.url.endsWith("/v"));
+  check("signed in: a call with a body carries its SHA-256 too", !!savedReq && /^[0-9a-f]{64}$/.test(savedReq.headers["x-amz-content-sha256"] ?? ""), JSON.stringify(savedReq?.headers).slice(0, 160));
+  check("signed in: who saved is the signed-in person", (await page2.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent)))[0]?.startsWith("pat.builder@example.edu"), (await page2.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent))).join(" | "));
+  const notes2 = path.join(OUT, "notes2.md");
+  fs.writeFileSync(notes2, "# Notes\nSigned in.");
+  await page2.setInputFiles('.ai-panel input[type="file"]', notes2);
+  await pause(800);
+  const docs2 = await page2.$$eval(".docs li .doc-name", (n) => n.map((x) => x.textContent));
+  const putReq = seen.find((r) => r.method === "PUT" && r.url.endsWith("/bytes"));
+  check("signed in: a document uploads in three calls, the bytes with the token", docs2.includes("notes2.md") && !!putReq && !!putReq.headers["x-admin-token"], docs2.join(" | "));
+  await page2.click('.screen-tab[data-screen="people"]');
+  await pause(400);
+  check("people: the screen lists who's here", (await page2.isVisible("#people")) && (await page2.$$eval(".ppl-table tbody tr", (n) => n.length)) >= 1);
+  await page2.fill(".ppl-invite input[type=email]", "new@example.edu");
+  await page2.click(".ppl-invite button.primary");
+  await pause(400);
+  check("people: inviting locally says there's no sign-in to invite to", (await page2.textContent(".ppl-note")).includes("no sign-in locally"), await page2.textContent(".ppl-note"));
+  await page2.screenshot({ path: path.join(OUT, "13-people.png") });
+  await page2.click("#who");
+  await page2.click("#sign-out");
+  await page2.waitForSelector(".gate-form");
+  check("sign out: back to the sign-in screen", await page2.isVisible("#gate"));
+
+  // Staff: Processes only, and the API refuses builder calls.
+  await page2.fill('.gate-form input[type="email"]', "sam@example.edu");
+  await page2.fill('.gate-form input[type="password"]', "whatever");
+  await page2.click(".gate-form button.primary");
+  await page2.waitForSelector(".lib-item");
+  check("staff: land on Processes, with no Build or People", (await page2.isVisible("#library")) && !(await page2.isVisible('.screen-tab[data-screen="build"]')) && !(await page2.isVisible('.screen-tab[data-screen="people"]')) && !(await page2.isVisible("#app")));
+  const refused = await page2.evaluate(async () => {
+    const token = localStorage.getItem("blocks-fake-session");
+    const r = await fetch("/api/processes", { headers: { "x-admin-token": token } });
+    return [r.status, (await r.json()).error];
+  });
+  check("staff: the server refuses builder calls, whatever the page shows", refused[0] === 403 && refused[1] === "Builders only", refused.join(" "));
+  await page2.click('.lib-item[data-id="hospitality"]');
+  await pause(500);
+  check("staff: can run a published process", (await page2.textContent(".lib-heading")) === "Food for a department event");
+  await page2.screenshot({ path: path.join(OUT, "14-staff.png") });
+
+  // Forgot password: a code by email, then a new password.
+  await page2.click("#who");
+  await page2.click("#sign-out");
+  await page2.waitForSelector(".gate-form");
+  await page2.click('.gate-link:text-is("Forgot your password?")');
+  await page2.fill('.gate-form input[type="email"]', "sam@example.edu");
+  await page2.click(".gate-form button.primary");
+  await pause(300);
+  check("forgot: asks for the code once the email is sent", (await page2.isVisible('.gate-form input[autocomplete="one-time-code"]')) && (await page2.textContent(".gate-note")).startsWith("If that email has a sign-in"), await page2.textContent(".gate-note"));
+  await page2.fill('.gate-form input[autocomplete="one-time-code"]', "111111");
+  await page2.fill('.gate-form input[autocomplete="new-password"]', "Abcdefgh1234!");
+  await page2.click(".gate-form button.primary");
+  await pause(300);
+  check("forgot: a wrong code says so", (await page2.textContent(".gate-note")) === "That code isn't right.");
+  await page2.fill('.gate-form input[autocomplete="one-time-code"]', "000000");
+  await page2.click(".gate-form button.primary");
+  await pause(300);
+  check("forgot: the new password saves and sign-in is back, with the email filled in", (await page2.textContent(".gate-note")) === "Password saved. Sign in with it." && (await page2.inputValue('.gate-form input[type="email"]')) === "sam@example.edu");
+  await authServer.close();
+
+  check("no console or page errors, signed in", errors.length === 0, errors.join(" | "));
   await browser.close();
 } catch (e) {
   console.error(e);
@@ -541,6 +640,7 @@ try {
 } finally {
   await server.close();
 }
+
 const failed = results.filter((r) => !r).length;
 console.log(`\n${results.length - failed} passed, ${failed} failed. Screenshots in ${OUT}`);
 process.exit(failed ? 1 : 0);

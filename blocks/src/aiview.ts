@@ -55,7 +55,7 @@ export interface AiHandlers {
   reset(): void; // New conversation
   edit(draft: string): void; // the box's text, kept across redraws
   stop(): void;
-  docUrl(doc: Doc): string;
+  download(doc: Doc): void;
 }
 
 // The first way to start (SUGGESTIONS); the server uses it too when a request comes in empty.
@@ -143,7 +143,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
               "li",
               { class: "doc-row" },
               icon("file"),
-              el("a", { href: on.docUrl(d), target: "_blank", rel: "noopener", class: "doc-name", title: d.name }, d.name),
+              el("button", { type: "button", class: "doc-name", title: `Download ${d.name}`, onclick: () => on.download(d) }, d.name),
               el("span", { class: "doc-meta" }, ` ${describe(d)}, ${size(d.size)}`),
               el("button", { type: "button", class: "doc-remove", disabled: running, title: `Remove ${d.name}`, "aria-label": `Remove ${d.name}`, onclick: () => on.remove(d.name) }, icon("x")),
             ),

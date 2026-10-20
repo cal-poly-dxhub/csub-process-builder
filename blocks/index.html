@@ -10,13 +10,21 @@
   <header class="top">
     <span class="brand">CSUB Admin Assistant</span>
     <nav class="screens" role="tablist">
-      <button type="button" role="tab" class="screen-tab" data-screen="build">Build</button>
+      <button type="button" role="tab" class="screen-tab builders-only" data-screen="build">Build</button>
       <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
+      <button type="button" role="tab" class="screen-tab builders-only" data-screen="people">People</button>
     </nav>
     <span id="catalog-where" class="top-note dev-only" title="Where the catalog is"></span>
-    <span id="who" class="who"></span>
+    <div class="pop who-pop">
+      <button id="who" type="button" class="who" aria-haspopup="true" aria-expanded="false" title="Signed in as"></button>
+      <div id="who-menu" class="menu who-menu" hidden>
+        <p id="who-name" class="who-name"></p>
+        <button id="sign-out" type="button" class="menu-item" hidden>Sign out</button>
+      </div>
+    </div>
   </header>
-  <main id="app" class="screen">
+  <main id="gate" class="screen" hidden></main>
+  <main id="app" class="screen" hidden>
     <!-- Which process, where it stands, and the one or two things to do about it. -->
     <header class="build-head">
       <div class="pop">
@@ -103,6 +111,7 @@
     </section>
   </main>
   <main id="library" class="screen" hidden></main>
+  <main id="people" class="screen" hidden></main>
   <script type="module" src="/src/main.ts"></script>
 </body>
 </html>

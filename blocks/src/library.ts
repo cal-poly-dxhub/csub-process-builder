@@ -92,9 +92,9 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
       rewind: (line) => act(o.notebook.slice(0, line)),
       back: () => act(back(o.notebook, o.current)),
       select: () => {},
-      fileUrl: (name) => {
+      doc: (name) => {
         const doc = o.docs.find((d) => d.name === name);
-        return doc ? api.docUrl(o.process.id, doc) : undefined;
+        return doc ? { key: `${o.process.id}/${doc.name}/${doc.sha256}`, bytes: () => api.docBytes(o.process.id, doc) } : undefined;
       },
       upload: (file): FileRef => {
         const key = crypto.randomUUID();

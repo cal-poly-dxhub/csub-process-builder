@@ -12,7 +12,8 @@ import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { modify } from "jsonc-parser";
 import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
-import { api, type Process, type Version, type VersionInfo } from "./api.ts";
+import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
+import { authFor, loadConfig, type Auth } from "./auth.ts";
 import { check, type Problem } from "./check.ts";
 import { samplesGetter } from "./demo.ts";
 import { renderDetails } from "./details.ts";
@@ -20,6 +21,8 @@ import { answer, back, run, type FileRef, type Line, type Run } from "./engine.t
 import { blockIndex, problemList, problemsFor, renderInspector, type Target } from "./inspector.ts";
 import { canvasMeasure, layout, type Placed } from "./layout.ts";
 import { mountLibrary } from "./library.ts";
+import { mountPeople } from "./people.ts";
+import { mountGate } from "./gate.ts";
 import { toDiagram } from "./model.ts";
 import { read, type Range, type Read } from "./read.ts";
 import { render } from "./render.ts";
@@ -171,9 +174,9 @@ function refreshRun() {
     restart: () => act([]),
     rewind: (line) => act(notebook.slice(0, line)),
     select: (path) => select(last!.read.rangeOf(path)),
-    fileUrl: (name) => {
+    doc: (name) => {
       const doc = docs.find((d) => d.name === name);
-      return doc ? api.docUrl(processId, doc) : undefined;
+      return doc ? { key: `${processId}/${doc.name}/${doc.sha256}`, bytes: () => api.docBytes(processId, doc) } : undefined;
     },
     upload: (file): FileRef => {
       const key = crypto.randomUUID();
@@ -503,7 +506,7 @@ function drawAi() {
       drawAi();
     },
     stop: () => aiStop?.abort(),
-    docUrl: (d) => api.docUrl(processId, d),
+    download: (d) => api.docBytes(processId, d).then((bytes) => saveAs(d.name, bytes, d.type)).catch(fail),
   });
 }
 
@@ -537,12 +540,7 @@ async function runAi(request: string) {
   }, 1000);
   let saved: number | undefined;
   try {
-    const res = await fetch(`/api/processes/${encodeURIComponent(id)}/ai`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ json: view.state.doc.toString(), request: t.request, history }),
-      signal: aiStop.signal,
-    });
+    const res = await api.aiStream(id, { json: view.state.doc.toString(), request: t.request, history }, aiStop.signal);
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `${res.status}`);
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
@@ -868,33 +866,66 @@ $("#back").addEventListener("click", () => current && act(back(notebook, current
 $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
 
-// The two screens: Build, and Processes (library.ts).
+// The screens: Build and People for builders, Processes for everyone (library.ts, people.ts).
 const libraryBox = $<HTMLElement>("#library");
 const library = mountLibrary(libraryBox);
-let screen = store.get("screen") === "processes" ? "processes" : "build";
+const peopleBox = $<HTMLElement>("#people");
+const people = mountPeople(peopleBox);
+let builder = true;
+let screen = store.get("screen") ?? "build";
 function setScreen(next: string) {
-  screen = next;
+  screen = builder || next === "processes" ? next : "processes";
   store.set("screen", screen);
   app.hidden = screen !== "build";
   libraryBox.hidden = screen !== "processes";
+  peopleBox.hidden = screen !== "people";
   document.querySelectorAll(".screen-tab").forEach((b) => b.classList.toggle("on", b.getAttribute("data-screen") === screen));
   if (screen === "processes") library.show();
+  else if (screen === "people") people.show();
   else if (tab === "diagram") fit();
 }
 document.querySelectorAll(".screen-tab").forEach((b) => b.addEventListener("click", () => setScreen(b.getAttribute("data-screen")!)));
 
-setScreen(screen);
+// Who's signed in, top right: the initials, with Sign out behind them.
+function showWho(name: string, auth: Auth) {
+  const who = $<HTMLButtonElement>("#who");
+  who.textContent = name.split(/[\s@._-]+/).filter(Boolean).map((w) => w[0]?.toUpperCase() ?? "").join("").slice(0, 2) || "?";
+  who.title = name;
+  $<HTMLElement>("#who-name").textContent = name;
+  const out = $<HTMLButtonElement>("#sign-out");
+  out.hidden = !auth.on;
+  out.addEventListener("click", () => {
+    auth.signOut();
+    location.reload();
+  });
+  popover(who, $("#who-menu"));
+}
+
 setTab(tab);
 setLeft(left);
 (async () => {
   try {
-    const [where, list] = await Promise.all([api.status(), api.list()]);
+    // Sign in first, where there's a sign-in (config.json, written at deploy; none locally).
+    const auth = authFor(await loadConfig());
+    useAuth(auth);
+    const gate = $<HTMLElement>("#gate");
+    if (auth.on && !(await auth.me())) {
+      document.body.classList.add("gated");
+      gate.hidden = false;
+      await mountGate(gate, auth);
+      gate.hidden = true;
+      document.body.classList.remove("gated");
+    }
+    const where = await api.status();
+    builder = where.builder;
+    document.body.classList.toggle("staff", !builder);
+    showWho(where.user, auth);
     const label = $<HTMLElement>("#catalog-where");
     label.textContent = where.catalog.startsWith("DynamoDB") ? "Catalog: DynamoDB" : "Catalog: local file";
     label.title = `${where.catalog}. AI model: ${where.model}`;
-    const who = $<HTMLElement>("#who");
-    who.textContent = where.user.split(/\s+/).map((w) => w[0]?.toUpperCase() ?? "").join("").slice(0, 2);
-    who.title = where.user;
+    setScreen(screen);
+    if (!builder) return;
+    const list = await api.list();
     const first = list.find((p) => p.id === store.get("process")) ?? list[0];
     if (!first) return fail(new Error("The catalog is empty"));
     processes = list;
