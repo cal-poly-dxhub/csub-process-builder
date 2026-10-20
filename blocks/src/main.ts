@@ -183,7 +183,7 @@ function refreshRun() {
   });
   renderDetails(details, process, current, notebook);
   ($("#back") as HTMLButtonElement).disabled = current.used === 0;
-  where.textContent = describe(current);
+  where.textContent = describe(current); // shown with ?json only
   highlightPath();
 }
 

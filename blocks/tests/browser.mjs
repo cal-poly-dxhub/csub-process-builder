@@ -381,6 +381,9 @@ try {
   await page.waitForSelector(".node");
   await pause(500);
   check("page: no JSON tab or editor without ?json", !(await page.isVisible(".left-tabs")) && !(await page.isVisible("#editor")) && (await page.isVisible(".ai-panel")));
+  await page.click('.tab[data-tab="run"]');
+  check("page: no run status line on the Run tab", !(await page.isVisible("#where")));
+  await page.click('.tab[data-tab="diagram"]');
   await pick("student-hire");
   await pause(800);
   const field = (p) => `#inspector [data-path='${JSON.stringify(p)}']`;
