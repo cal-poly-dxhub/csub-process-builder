@@ -1,16 +1,26 @@
-/*
-!/.gitignore
-!/README.md
-!/docs/
-/docs/*
-!/docs/platform.drawio
-!/docs/plan.md
-!/blocks/
-/blocks/node_modules/
-/blocks/.data/
-/blocks/dist/
-/blocks/lambda-dist/
-!/infra/
-/infra/node_modules/
-/infra/cdk.out/
-/infra/cdk.context.json
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+lambda-dist/
+cdk.out/
+cdk.context.json
+
+# The local catalog and its documents (npm run dev without AWS). Real office documents land here,
+# and they stay out of git.
+.data/
+
+# Environment / secrets
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors and the OS; draw.io's backup while a diagram is open
+.DS_Store
+.vscode/
+.idea/
+*.bkp
