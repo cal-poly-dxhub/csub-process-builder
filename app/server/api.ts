@@ -396,8 +396,8 @@ export function api(): Plugin {
       const fake = options.auth === "fake" ? fakeVerifier() : undefined;
       ready = start(options);
       ready.then(
-        (s) => server.config.logger.info(`  blocks: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
-        (e) => server.config.logger.error(`  blocks: couldn't start the catalog: ${explain(e)[1]}`),
+        (s) => server.config.logger.info(`  admin-assistant: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
+        (e) => server.config.logger.error(`  admin-assistant: couldn't start the catalog: ${explain(e)[1]}`),
       );
       server.middlewares.use((req, res, next) => {
         if (fake && req.url === "/config.json") return send(res, 200, { region: options.region, userPoolId: "local_fake", clientId: "fake", fake: true });
