@@ -499,6 +499,8 @@ try {
   await pause(800);
   check("rename: the new name shows, as a new version", (await page.textContent("#process-title")) === "Hire a student worker" && (await state()) === "Version 3, not published, staff see version 2", `${await page.textContent("#process-title")} | ${await state()}`);
   check("rename: History says so", (await versionNames())[0] === 'v3 · Renamed to "Hire a student worker"', (await versionNames())[0]);
+  const staffSee = await page.evaluate(async () => (await (await fetch("/api/published")).json()).map((p) => `${p.published.title} v${p.published.version}`));
+  check("rename: staff see the new name straight away, on the version they had", staffSee.includes("Hire a student worker v2"), staffSee.join(" | "));
   await boxAt('.node[data-node="start"]');
   await page.fill(field(["title"]), "Something else");
   await pause(600);
@@ -531,7 +533,7 @@ try {
   await page.click('.screen-tab[data-screen="processes"]');
   await pause(700);
   const titles = () => page.$$eval(".lib-title", (n) => n.map((x) => x.textContent));
-  check("processes: the published ones", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event", "Hire a student assistant"]), (await titles()).join(" | "));
+  check("processes: the published ones, under their latest names", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event", "Hire a student helper"]), (await titles()).join(" | "));
   check("processes: Build is hidden", !(await page.isVisible("#app")));
   await page.screenshot({ path: path.join(OUT, "10-processes.png") });
   await page.fill(".lib-search", "food event");
@@ -541,7 +543,7 @@ try {
   await page.fill(".lib-search", "");
   await page.click('.lib-item[data-id="student-hire"]');
   await pause(500);
-  check("processes: it runs the published version, under a heading and where it sits", (await page.textContent(".lib-heading")) === "Hire a student assistant" && (await page.textContent(".lib-crumbs")).startsWith("Processes/Hire a student assistant") && (await page.textContent(".lib-run .now h2")).length > 0);
+  check("processes: it runs the published version, under a heading and where it sits", (await page.textContent(".lib-heading")) === "Hire a student helper" && (await page.textContent(".lib-crumbs")).startsWith("Processes/Hire a student helper") && (await page.textContent(".lib-run .now h2")).length > 0);
   check("processes: no Back or Start over before the first answer", (await page.$$(".lib-run .g-back")).length === 0 && !(await page.isVisible(".lib-restart")));
   await page.click('.lib-run .now .answers button:text-is("New")');
   await pause(300);

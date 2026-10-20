@@ -10,7 +10,7 @@ import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { applyEdits, modify } from "jsonc-parser";
+import { modify } from "jsonc-parser";
 import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
 import { authFor, loadConfig, type Auth } from "./auth.ts";
@@ -714,8 +714,8 @@ popover(processButton, processMenu, () => {
 });
 processMenu.querySelectorAll(".menu-back").forEach((b) => b.addEventListener("click", () => menuView("main")));
 
-// Rename: a new version with the new title. It waits for unsaved changes to be saved or discarded,
-// so it never saves edits nobody meant to keep.
+// Rename: the name everywhere, the Processes screen included (server/api.ts). It waits for unsaved
+// changes to be saved or discarded, so it never saves edits nobody meant to keep.
 const renameInput = $<HTMLInputElement>("#rename-input");
 const renameNote = $<HTMLElement>("#rename-note");
 $("#rename-open").addEventListener("click", () => {
@@ -724,7 +724,7 @@ $("#rename-open").addEventListener("click", () => {
   const blocked = edited();
   renameInput.disabled = blocked;
   $<HTMLButtonElement>("#rename").disabled = blocked;
-  renameNote.textContent = blocked ? "Save or discard your changes first." : "Renaming saves a new version. Publish it for staff to see the new name.";
+  renameNote.textContent = blocked ? "Save or discard your changes first." : "Saves a new version. If it's published, staff see the new name straight away.";
   if (!blocked) renameInput.select();
 });
 $("#rename-form").addEventListener("submit", async (e) => {
@@ -732,11 +732,8 @@ $("#rename-form").addEventListener("submit", async (e) => {
   const title = renameInput.value.trim();
   if (!loaded || !title || edited()) return;
   try {
-    // From the newest version, whichever one is open: renaming never brings an older one back.
-    const newest = await api.get(processId, (await api.open(processId)).process.latest);
-    if (title === newest.title) return closeMenus();
-    const json = applyEdits(newest.json, modify(newest.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
-    const saved = await api.save(processId, json, `Renamed to "${title}"`);
+    // The server renames the newest version, whichever one is open, and what staff see.
+    const saved = await api.rename(processId, title);
     closeMenus();
     clearNotice();
     await refreshProcesses();

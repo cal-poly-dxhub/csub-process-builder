@@ -4,6 +4,7 @@
 // only read and run what's published.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { applyEdits, modify } from "jsonc-parser";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
@@ -188,6 +189,25 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     });
     log(`  published ${id} v${version}`);
     return send(res, 200, p), true;
+  }
+
+  // /api/processes/:id/rename: the process's name, everywhere at once. The newest version is saved
+  // again under it (so an older one being looked at never comes back), and when the process is
+  // published, staff see the new name straight away; what they go through changes only on Publish.
+  if (sub === "rename" && !a && method === "POST") {
+    builders();
+    const { process, docs: list } = await opened();
+    const title = String((await jsonBody(req)).title ?? "").trim();
+    if (!title) throw new HttpError(400, "Give the process a name");
+    let v = await catalog.get(id, process.latest);
+    if (!v) throw new HttpError(404, `No version ${process.latest} of "${id}"`);
+    if (v.title !== title) {
+      const json = applyEdits(v.json, modify(v.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
+      v = await catalog.save({ id, json, note: `Renamed to "${title}"`, sources: sourcesOf(list), by });
+    }
+    if (process.published && process.published.title !== title) await catalog.retitle(id, title);
+    log(`  renamed ${id} to "${title}"`);
+    return send(res, 200, v), true;
   }
 
   // /api/processes/:id/v[/:version]
