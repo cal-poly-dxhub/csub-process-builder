@@ -66,8 +66,11 @@ Lambda, and a reference back to the pool would be a cycle.
   CloudFront passed: sign in, an AI run streaming over the edge (first line in 0.3s), publish, and
   a staff sign-in running the published version.
 - Built and tested locally: the catalog, the Process Assistant with follow-ups, click-to-edit on
-  the diagram, runs one step at a time, sign-in on the page, the People screen. 92 unit tests and
-  148 browser checks pass.
+  the diagram, runs one step at a time, sign-in on the page, Settings with People. 94 unit tests and
+  160 browser checks pass.
+- Committed, not deployed yet: Processes as the home (first tab, where the title goes, a Home link
+  in Settings); the process name's menu with Rename and Delete above switching; version history on
+  the clock and status beside the name; a bigger diagram key.
 - Open: a csub.edu address and email sender, campus sign-in, AI steps inside a run, saved runs,
   problem reports (page 7, "Later"). CSUB's AI guidelines don't list Bedrock as approved; flagged
   for the project lead.
