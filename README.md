@@ -8,8 +8,8 @@
 | [Description](#description) | Technology stack and repository structure |
 | [Architecture](#architecture) | Diagram and how a request travels |
 | [Deployment](#deployment) | Prerequisites, deploy steps, and the first sign-in |
-| [Configuration Reference](#configuration-reference) | The settings the stack and local development use |
-| [Usage](#usage) | Building a process, going through one, and running it locally |
+| [Configuration Reference](#configuration-reference) | `config.yaml` settings |
+| [Usage](#usage) | Building a process, going through one, and inviting people |
 | [License](#license) | Project licensing details |
 | [Collaboration](#collaboration) | Contact information for the team |
 | [Disclaimers](#disclaimers) | Legal and usage disclaimers |
@@ -30,8 +30,8 @@ the forms filled in from their answers.
 
 - **Frontend:** TypeScript and Vite, no framework. The diagram is laid out with ELK and drawn as
   SVG; PDFs are filled in the browser with pdf-lib
-- **Backend:** one Node 22 Lambda running the same HTTP server as local development, behind the
-  Lambda Web Adapter, so an AI run streams for up to 15 minutes
+- **Backend:** one Node 22 Lambda, a plain HTTP server behind the Lambda Web Adapter, so an AI
+  run streams back as it works, for up to 15 minutes
 - **Edge:** one CloudFront distribution: the page from a private S3 bucket, and `/api/*` to the
   Lambda's Function URL, signed with origin access control so nothing else can call it
 - **AI:** Claude Sonnet 5.5 on Amazon Bedrock through the US cross-region inference profile. It
@@ -48,16 +48,18 @@ the forms filled in from their answers.
 - `app/` the page and its server, one TypeScript package. [`app/README.md`](app/README.md) is how
   it works: the file map, how a run works, the catalog, the AI, and the eval
 - `infra/` the CDK app
+- `config.yaml` the region, the catalog table, the model, and the Lambda's limits
 - `docs/` the diagrams: [`platform.drawio`](docs/platform.drawio), from using the app to the AWS
-  layout, and its overview exported as `architecture.png`
+  layout, with its two AWS pages exported as pictures
 
 ## Architecture
 
 ![Architecture diagram](docs/architecture.png)
 
-The editable source is page 8 of [`docs/platform.drawio`](docs/platform.drawio); page 7 is the
-same layout with what each part does. Open it at [draw.io](https://app.diagrams.net) or with the
-VS Code draw.io extension.
+The editable source is page 8 of [`docs/platform.drawio`](docs/platform.drawio). Page 7,
+[`docs/architecture-detail.png`](docs/architecture-detail.png), is the same layout with what each
+part does. Open the drawio at [draw.io](https://app.diagrams.net) or with the VS Code draw.io
+extension.
 
 The browser loads the page through CloudFront and signs in with Cognito directly. Every API call
 goes to `/api/*` on the same address with the sign-in token, and the Lambda checks the token and
@@ -70,10 +72,11 @@ Lambda request takes 6 MB at most, and a form can be 20 MB.
 here), Bedrock model access for Claude Sonnet 5.5, Node.js 22, and the AWS CLI. No Docker: the
 page and the Lambda are built on the machine with Vite and esbuild.
 
-**Steps:**
+**Steps.** Check [`config.yaml`](config.yaml) first: the region, the table's name and the model
+are there. Then:
 
 ```bash
-(cd app && npm install)
+(cd app && npm install)                  # the deploy builds the page and the Lambda from app/
 cd infra && npm install
 aws sso login --profile csub-admin
 AWS_PROFILE=csub-admin npx cdk diff      # builds the page and the Lambda, then shows what would change
@@ -84,19 +87,15 @@ AWS_PROFILE=csub-admin npx cdk deploy    # the stack: admin-assistant
 URL, the Cognito pool and its `builders` group, the catalog table, the documents bucket, and the
 Parameter Store value that tells the Lambda which pool to trust.
 
-**The first builder.** Self-signup is off, so the first person is invited from the command line.
-After that, builders invite people from Settings.
+**The first builder.** Self-signup is off, so the first person is invited from the command line,
+in `app/`. After that, builders invite people from Settings.
 
 ```bash
-cd app
 npm run invite -- you@csub.edu --builder     # Cognito emails a temporary password
 ```
 
-**A local catalog** can come over too: from `app/`, `npm run copy-catalog -- --to admin-assistant
---bucket <DocumentsBucket>` copies the processes built locally, with their files.
-
-**Updating.** `cdk deploy` again ships the current code; the table, the bucket and the sign-ins
-are untouched.
+**Updating.** Change the code or `config.yaml`, then `cdk deploy` again. The table, the bucket and
+the sign-ins are untouched.
 
 **Tearing down.** `cdk destroy` removes the stack but keeps the catalog table, the documents
 bucket and the user pool on purpose: they hold the only copy of the processes, their files and
@@ -108,32 +107,28 @@ is the Lambda's own address, which only CloudFront can call.
 
 ## Configuration Reference
 
-There's no `config.yaml`. The stack sets what the Lambda needs, and local development reads a
-few environment variables.
+Everything a deployment can change lives in [`config.yaml`](config.yaml) at the repo root. The CDK
+app reads it at synth and checks it there (`infra/lib/config.ts`), so a bad value fails
+`cdk synth` with every problem named, rather than failing the deploy.
 
-**On the Lambda,** set by `infra/lib/admin-assistant-stack.ts`: `ADMIN_ASSISTANT_TABLE` and
-`ADMIN_ASSISTANT_BUCKET` (where the processes and their files live), `ADMIN_ASSISTANT_AUTH_PARAMETER`
-(the Parameter Store value naming the user pool, read at start: a direct reference would be a
-cycle, since the pool's invitation email names the site), and `ADMIN_ASSISTANT_SEED=0` (no
-made-up examples in a real catalog).
+- **`region`** where the stack goes. The account is whichever one your AWS login points at
+- **`catalog.table_name`** the DynamoDB table every process lives in. Table names are unique
+  within an account and region, and the table outlives the stack, so a new name means a new,
+  empty catalog
+- **`ai.model`** the Claude model on Bedrock that drafts and edits processes: a
+  `us.anthropic.claude-...` inference profile, which keeps inference in US regions, or an
+  `anthropic.claude-...` model. The Lambda is only allowed to call Claude, so anything else fails
+  synth
+- **`ai.thinking`** extended thinking, `true` or `false`. Off by default: in the baseline eval it
+  passed every scenario thinking did, several times faster and cheaper
+- **`api.timeout_minutes`** how long one request may run, up to Lambda's 15. An AI run takes a few
+  minutes
+- **`api.memory_mb`** the Lambda's memory
+- **`api.log_retention_days`** how long CloudWatch keeps the logs, one of CloudWatch's own values
 
-**For local development,** in `app/`:
-
-| Variable | Default | |
-|---|---|---|
-| `ADMIN_ASSISTANT_OFFLINE` | off | `1`: no AWS at all; the catalog is a local file |
-| `ADMIN_ASSISTANT_FAKE_MODEL` | off | `1`: a scripted model instead of Bedrock, as the tests use |
-| `ADMIN_ASSISTANT_AUTH` | no sign-in | `fake`: a pretend sign-in, to try the sign-in screens locally |
-| `ADMIN_ASSISTANT_MODEL` | `us.anthropic.claude-sonnet-5-5` | the Bedrock model or inference profile |
-| `ADMIN_ASSISTANT_THINKING` | `off` | `on`: extended thinking |
-| `ADMIN_ASSISTANT_TABLE` | `admin-assistant-catalog` | the catalog table |
-| `ADMIN_ASSISTANT_BUCKET` | none | keep documents in this bucket instead of `app/.data/docs/` |
-| `ADMIN_ASSISTANT_DATA` | `app/.data` | where local files go (not in git) |
-| `ADMIN_ASSISTANT_AWS_PROFILE`, `ADMIN_ASSISTANT_AWS_REGION` | `csub-admin`, `us-west-2` | the AWS sign-in for local work |
-| `ADMIN_ASSISTANT_USER` | `Local user` | who saves and publishes, locally |
-| `ADMIN_ASSISTANT_SEED` | on | `0`: don't add the two made-up examples to an empty catalog |
-| `ADMIN_ASSISTANT_USER_POOL_ID`, `ADMIN_ASSISTANT_CLIENT_ID` | none | a real user pool, for `npm run invite` |
-| `ADMIN_ASSISTANT_TEST_DYNAMO` | off | `1`: `npm test` also checks the catalog on a throwaway table |
+The rest is fixed in the stack on purpose: the Lambda's runtime and the Web Adapter layer it
+streams through, CloudFront's 60-second wait between bytes (the server sends a keepalive every 15
+seconds), and the 20 MB limit on a document.
 
 ## Usage
 
@@ -148,17 +143,6 @@ goes a step at a time: what to fill in, who signs, and what happens next, with t
 in from the answers.
 
 **People.** Builders invite people from Settings, as builders or Processes only.
-
-**Running it locally:**
-
-```bash
-cd app
-npm install
-aws sso login --profile csub-admin   # the catalog and the AI are in AWS
-npm run setup                        # once: creates the development catalog table in AWS
-npm run dev                          # http://localhost:5173, no sign-in: you're the one local builder
-npm test && npm run browser          # unit tests; the page in headless Chromium, offline
-```
 
 ## License
 
