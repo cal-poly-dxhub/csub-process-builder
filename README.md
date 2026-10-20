@@ -68,9 +68,9 @@ Lambda, and a reference back to the pool would be a cycle.
 - Built and tested locally: the catalog, the Process Assistant with follow-ups, click-to-edit on
   the diagram, runs one step at a time, sign-in on the page, Settings with People. 94 unit tests and
   160 browser checks pass.
-- Committed, not deployed yet: Processes as the home (first tab, where the title goes, a Home link
-  in Settings); the process name's menu with Rename and Delete above switching; version history on
-  the clock and status beside the name; a bigger diagram key.
+- Redeployed 2026-10-20 with Processes as the home, the process name's menu (Rename and Delete
+  above switching), version history on the clock beside the name, and deleting a process; checked
+  live through Cognito and CloudFront, including a delete against the real table.
 - Open: a csub.edu address and email sender, campus sign-in, AI steps inside a run, saved runs,
   problem reports (page 7, "Later"). CSUB's AI guidelines don't list Bedrock as approved; flagged
   for the project lead.
