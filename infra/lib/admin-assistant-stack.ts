@@ -27,9 +27,9 @@ import {
 import type { Construct } from "constructs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
-const BLOCKS = path.join(HERE, "../../blocks");
-const SITE = path.join(BLOCKS, "dist"); // vite build
-const LAMBDA = path.join(BLOCKS, "lambda-dist"); // npm run build:lambda
+const APP = path.join(HERE, "../../app");
+const SITE = path.join(APP, "dist"); // vite build
+const LAMBDA = path.join(APP, "lambda-dist"); // npm run build:lambda
 
 // AWS publishes the adapter per region; the same version the SJSU navigator runs.
 const LWA_LAYER_ACCOUNT = "753240598075";
@@ -44,10 +44,10 @@ export class AdminAssistantStack extends Stack {
       ["the page", path.join(SITE, "index.html")],
       ["the Lambda bundle", path.join(LAMBDA, "index.mjs")],
     ]) {
-      if (!fs.existsSync(file)) throw new Error(`No build of ${what} at ${file}. In blocks/: npm run build && npm run build:lambda (cdk synth and cdk deploy do this).`);
+      if (!fs.existsSync(file)) throw new Error(`No build of ${what} at ${file}. In app/: npm run build && npm run build:lambda (cdk synth and cdk deploy do this).`);
     }
 
-    // The catalog: one table grouped by process (blocks/server/catalog.ts), with the "processes"
+    // The catalog: one table grouped by process (app/server/catalog.ts), with the "processes"
     // index over the process rows. Named, so the move script and local tools can point at it.
     const table = new dynamodb.TableV2(this, "Catalog", {
       tableName: "admin-assistant",
@@ -92,7 +92,7 @@ export class AdminAssistantStack extends Stack {
       autoDeleteObjects: true,
     });
 
-    // The server: a Node HTTP server (blocks/server/lambda.ts) that the Lambda Web Adapter starts
+    // The server: a Node HTTP server (app/server/lambda.ts) that the Lambda Web Adapter starts
     // through run.sh and forwards each request to, streaming the response back.
     const logGroup = new logs.LogGroup(this, "ApiLogs", { retention: logs.RetentionDays.ONE_MONTH, removalPolicy: RemovalPolicy.DESTROY });
     const authParameter = `/${this.stackName}/auth`;
@@ -231,6 +231,6 @@ export class AdminAssistantStack extends Stack {
     new CfnOutput(this, "TableName", { value: table.tableName });
     new CfnOutput(this, "DocumentsBucket", { value: docs.bucketName });
     new CfnOutput(this, "ApiFunctionUrl", { value: apiUrl.url, description: "IAM-signed; the control for checking the edge streams (curl with SigV4 and compare)" });
-    new CfnOutput(this, "FirstBuilder", { value: "In blocks/: npm run invite -- you@csub.edu --builder", description: "Gives the first person a sign-in; after that, builders invite from the People screen" });
+    new CfnOutput(this, "FirstBuilder", { value: "In app/: npm run invite -- you@csub.edu --builder", description: "Gives the first person a sign-in; after that, builders invite from the People screen" });
   }
 }

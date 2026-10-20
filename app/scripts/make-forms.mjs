@@ -45,7 +45,7 @@ for (const form of FORMS) {
   const doc = await PDFDocument.create();
   doc.setTitle(form.title);
   doc.setAuthor("Made up for the demo");
-  doc.setCreator("blocks/scripts/make-forms.mjs");
+  doc.setCreator("app/scripts/make-forms.mjs");
   doc.setProducer("pdf-lib");
   doc.setCreationDate(DATE);
   doc.setModificationDate(DATE);

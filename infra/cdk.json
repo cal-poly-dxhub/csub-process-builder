@@ -1,6 +1,6 @@
 {
   "app": "npx tsx bin/admin-assistant.ts",
-  "build": "cd ../blocks && npm run build && npm run build:lambda",
+  "build": "cd ../app && npm run build && npm run build:lambda",
   "watch": {
     "include": ["**"],
     "exclude": ["README.md", "cdk*.json", "**/*.d.ts", "**/*.js", "tsconfig.json", "package*.json", "node_modules", "cdk.out"]
