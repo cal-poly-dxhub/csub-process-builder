@@ -381,7 +381,7 @@ try {
   check("ai: the summary, on its own", (await page.textContent(".ai-summary")) === "A scripted draft for the tests.", await page.textContent(".ai-summary"));
   check("ai: the request shows as sent, and the box is empty for the next", (await page.textContent(".you-said")).startsWith("Draft this process") && (await page.inputValue("#ai-request")) === "" && (await page.$eval(".ai-send", (b) => b.disabled)));
   const folds = await page.$$eval(".ai-more", (n) => n.map((d) => `${d.querySelector("summary").textContent}${d.open ? " (open)" : ""}`));
-  check("ai: open questions and steps folded away", folds.length === 2 && folds[0] === "1 open question" && /^How it got there: 4 steps, about \$\d+\.\d\d$/.test(folds[1]), folds.join(" | "));
+  check("ai: open questions and steps folded away", folds.length === 2 && folds[0] === "1 open question" && folds[1] === "How it got there: 4 steps", folds.join(" | "));
   check("ai: the steps aren't shown until opened", !(await page.isVisible(".ai-log")));
   await page.click('.ai-more summary:has-text("open question")');
   check("ai: opening shows the questions", (await page.$$eval(".ai-questions li", (n) => n.map((x) => x.textContent))).join() === "Is this a real model? No, a fake.");

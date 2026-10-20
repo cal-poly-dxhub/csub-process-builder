@@ -268,7 +268,6 @@ function results(s: Turn): HTMLElement {
   const last = s.log[s.log.length - 1];
   const p = s.problems;
   const state = !p ? "" : p.errors ? `${plural(p.errors, "error")} left, in red on the diagram` : p.warnings ? plural(p.warnings, "warning") : "no problems";
-  const cost = s.cost !== undefined ? `, about $${s.cost.toFixed(2)}` : "";
   return el(
     "div",
     { class: "ai-reply" },
@@ -288,7 +287,8 @@ function results(s: Turn): HTMLElement {
       s.log.length
         ? fold(
             "steps",
-            `${s.running ? "Steps so far" : "How it got there"}: ${plural(s.log.length, "step")}${cost}`,
+            // The price is inside, under the steps; the line itself stays about the work.
+            `${s.running ? "Steps so far" : "How it got there"}: ${plural(s.log.length, "step")}`,
             el("ol", { class: "ai-log" }, s.log.map((l) => el("li", { class: l.kind }, l.kind === "note" ? l.text.replace(/\*\*|__/g, "") : l.text))),
             s.usage
               ? el(
