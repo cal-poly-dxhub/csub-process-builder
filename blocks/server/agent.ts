@@ -1,6 +1,6 @@
 // The AI: an editor of one process. It sees the process's documents, its JSON page and the page's
-// problems, and changes the page with two tools. Each request starts fresh from the current page;
-// nothing carries over between requests or processes.
+// problems, and changes the page with two tools. Each request works from the current page, with
+// what was said earlier in the conversation (sent by the page, which alone keeps it) as context.
 //
 // Every edit is checked with the same code the page uses, sent to the page so the diagram and Run
 // follow along, and its problems go back to the model, until it stops or runs out of edits.
@@ -178,10 +178,12 @@ export interface Input {
   id: string;
   json: string;
   request: string;
+  history?: { request: string; reply: string }[]; // earlier in this conversation, oldest first
   docs: { doc: Doc; bytes: Buffer }[];
 }
 
-// The first message: every document, then the page, its problems and the request.
+// The first message: every document, then the page, its problems, what was said earlier in the
+// conversation, and the request.
 export function firstMessage(input: Input): Anthropic.MessageParam {
   const content: Anthropic.ContentBlockParam[] = input.docs.map(({ doc, bytes }) =>
     doc.type === "application/pdf"
@@ -198,6 +200,9 @@ export function firstMessage(input: Input): Anthropic.MessageParam {
       `Its documents:\n${describeDocs(input.docs.map((d) => d.doc))}`,
       `The JSON page now:\n\`\`\`json\n${input.json}\n\`\`\``,
       `Its problems now:\n${listed(now.lines)}`,
+      ...(input.history?.length
+        ? [`Earlier in this conversation, oldest first. The page above already has whatever came of it:\n${input.history.map((h, i) => `${i + 1}. They asked: ${h.request}\n   You replied: ${h.reply.trim().replace(/\n/g, "\n   ")}`).join("\n")}`]
+        : []),
       `The request: ${input.request}`,
     ].join("\n\n"),
   });

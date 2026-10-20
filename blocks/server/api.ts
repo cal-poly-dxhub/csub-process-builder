@@ -178,6 +178,11 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     const input = await jsonBody(req);
     const json = String(input.json ?? "");
     const request = String(input.request ?? "").trim() || DEFAULT_REQUEST;
+    // The conversation so far, from the page: each request and the reply it got. Kept short.
+    const history = (Array.isArray(input.history) ? input.history : [])
+      .filter((h): h is { request: string; reply: string } => typeof h?.request === "string" && typeof h?.reply === "string")
+      .slice(-10)
+      .map((h) => ({ request: h.request.slice(0, 4000), reply: h.reply.slice(0, 6000) }));
     const withBytes = await Promise.all(list.map(async (doc) => ({ doc, bytes: await docs.read(id, doc.name) })));
     res.statusCode = 200;
     res.setHeader("Content-Type", "application/x-ndjson");
@@ -193,7 +198,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       stop.abort();
     });
     try {
-      for await (const e of edit(service.newModel(), { id, json, request, docs: withBytes }, stop.signal)) {
+      for await (const e of edit(service.newModel(), { id, json, request, history, docs: withBytes }, stop.signal)) {
         if (e.type !== "done" || !e.changed) {
           write(e as { type: string } & Record<string, unknown>);
           continue;

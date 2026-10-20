@@ -556,6 +556,11 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 .ai-suggestion:hover { background: var(--panel); color: var(--ink); border-color: #cfd5df; }
 
 .ai-thread { flex: 1; min-height: 0; overflow: auto; padding: 28px 24px 12px; display: flex; flex-direction: column; gap: 22px; }
+.ai-new { display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: var(--muted); cursor: pointer; }
+.ai-new:hover:not(:disabled) { background: var(--panel); color: var(--ink); }
+.ai-new:disabled { opacity: 0.45; cursor: default; }
+.ai-box-row .ai-new { margin-left: auto; }
+.ai-new + .ai-send { margin-left: 0; }
 .you-said { align-self: flex-end; max-width: 85%; }
 .you-said p { margin: 0; padding: 10px 14px; border-radius: 16px; background: #eff1f4; color: var(--ink); line-height: 1.5; white-space: pre-line; }
 .ai-results { font-size: 14.5px; line-height: 1.6; color: var(--ink); }

@@ -105,8 +105,10 @@ page's problems from the same checker the page uses. It changes the page with tw
 `write_json` (the whole page) and `replace_in_json` (one exact piece); every edit is checked, sent
 to the page, and its problems go back to it, for up to 10 replies with edits (a reply's edits
 count once, however many). It ends with a summary and the
-open questions the documents don't settle, and the result is saved as a new version. Each
-request starts fresh. Claude Sonnet 5.5 with thinking off by default (`us.` cross-region profile,
+open questions the documents don't settle, and the result is saved as a new version. Follow-ups
+work as a conversation: the page keeps it in memory only and sends the last ten requests with the
+replies they got (not the edits or old pages); reloading, another process or New conversation ends
+it. Claude Sonnet 5.5 with thinking off by default (`us.` cross-region profile,
 csub-admin), effort high; `BLOCKS_MODEL` picks another and `BLOCKS_THINKING=on` turns thinking on.
 The documents and instructions are cached between rounds. A first draft (a new process, or a request to draft or redraft it) keeps to 15 blocks unless the
 request gives a size of its own ("in 20 blocks"); past that, it hears so with its problems

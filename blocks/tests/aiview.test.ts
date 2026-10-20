@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { brief, clock, splitSummary } from "../src/aiview.ts";
+import { brief, clock, historyOf, newTurn, splitSummary } from "../src/aiview.ts";
 
 describe("the AI tab", () => {
   test("the summary, its open questions, and a remark before it", () => {
@@ -23,5 +23,22 @@ describe("the AI tab", () => {
   test("how long it took", () => {
     expect(clock(4_400)).toBe("4s");
     expect(clock(86_000)).toBe("1m 26s");
+  });
+});
+
+describe("the conversation", () => {
+  test("what goes with the next request: each request and its reply, finished ones only, the last ten", () => {
+    const done = (request: string, extra: object) => ({ ...newTurn(request), running: false, ...extra });
+    const turns = [
+      done("Draft it", { summary: "Summary: Done.\nOpen questions:\n- None" }),
+      done("Shorter", { summary: "", result: "No changes to save", trouble: "Stopped early: it kept going" }),
+      newTurn("Still going"),
+    ];
+    expect(historyOf(turns)).toEqual([
+      { request: "Draft it", reply: "Summary: Done.\nOpen questions:\n- None" },
+      { request: "Shorter", reply: "No changes to save. Stopped early: it kept going" },
+    ]);
+    const many = Array.from({ length: 14 }, (_, i) => done(`r${i}`, { summary: "s" }));
+    expect(historyOf(many).map((h) => h.request)).toEqual(["r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13"]);
   });
 });

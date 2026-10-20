@@ -370,6 +370,21 @@ try {
   check("ai: nothing unsaved after", !(await state()).startsWith("Unsaved"), await state());
   await pause(300);
   await page.screenshot({ path: path.join(OUT, "8-ai-reply.png"), clip: { x: 0, y: 150, width: 640, height: 420 } });
+
+  // A follow-up: it joins the conversation, and what was said before goes with it.
+  const sentToAi = [];
+  page.on("request", (r) => r.url().endsWith("/ai") && sentToAi.push(r.postDataJSON()));
+  await page.fill("#ai-request", "Make the help text plainer.");
+  await page.click(".ai-send");
+  await page.waitForFunction(() => document.querySelectorAll(".ai-outcome").length === 2, null, { timeout: 15000 });
+  await pause(800);
+  const asked = await page.$$eval(".you-said", (n) => n.map((x) => x.textContent));
+  check("ai: a follow-up joins the conversation", asked.length === 2 && asked[1] === "Make the help text plainer.", asked.join(" | "));
+  const history = sentToAi.at(-1)?.history ?? [];
+  check("ai: and carries what was said before", history.length === 1 && history[0].request.startsWith("Draft this process") && history[0].reply.startsWith("Summary: A scripted draft"), JSON.stringify(history).slice(0, 200));
+  await page.screenshot({ path: path.join(OUT, "8-ai-conversation.png") });
+  await page.click(".ai-new");
+  check("ai: New conversation starts over", (await page.isVisible(".ai-welcome")) && (await page.$$(".you-said")).length === 0);
   await page.click('.docs li:has-text("notes.md") button');
   await pause(500);
   check("ai: removing a document", (await docLines()).length === 1);
@@ -452,7 +467,8 @@ try {
   await page.keyboard.press("Escape");
   await page.click("#process-button");
   await page.fill("#process-find", "food");
-  check("header: the process menu finds by name", JSON.stringify(await processNames()) === JSON.stringify(["Food for a department event (AI draft)"]), (await processNames()).join(" | "));
+  // The scripted AI adds "(AI draft)" to the title each run, and it ran twice above.
+  check("header: the process menu finds by name", JSON.stringify(await processNames()) === JSON.stringify(["Food for a department event (AI draft) (AI draft)"]), (await processNames()).join(" | "));
   const metas = await page.$$eval("#process-list .menu-meta", (n) => n.map((x) => x.textContent));
   check("header: and says what's published", metas[0] === "Version 2, published", metas.join(" | "));
   await page.keyboard.press("Escape");

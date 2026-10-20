@@ -58,6 +58,19 @@ describe("the AI's three things", () => {
     expect(t).toContain("The request: Draft this process from its documents.");
   });
 
+  test("a follow-up carries the conversation so far: what was asked, what it replied", () => {
+    const history = [
+      { request: "Draft this process from its documents.", reply: "Summary: Two forms.\nOpen questions:\n- Who signs for a grant?" },
+      { request: "The PI signs first for a grant.", reply: "Summary: The PI signs first now." },
+    ];
+    const t = ((firstMessage(input({ request: "Make that shorter.", history })).content as Anthropic.ContentBlockParam[])[1] as { text: string }).text;
+    expect(t).toContain("Earlier in this conversation, oldest first. The page above already has whatever came of it:\n1. They asked: Draft this process from its documents.\n   You replied: Summary: Two forms.\n   Open questions:\n   - Who signs for a grant?\n2. They asked: The PI signs first for a grant.\n   You replied: Summary: The PI signs first now.");
+    expect(t.indexOf("Earlier in this conversation")).toBeLessThan(t.indexOf("The request: Make that shorter."));
+    const fresh = ((firstMessage(input()).content as Anthropic.ContentBlockParam[])[1] as { text: string }).text;
+    expect(fresh).not.toContain("Earlier in this conversation");
+    expect(SYSTEM).toContain("A request can follow up on earlier in the conversation");
+  });
+
   test("problems name the block they're in", () => {
     const broken = text.replace('{ "to": "receipt" }', '{ "to": "receit" }');
     expect(broken).not.toBe(text);

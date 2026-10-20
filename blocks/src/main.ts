@@ -11,7 +11,7 @@ import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { modify } from "jsonc-parser";
-import { clock, renderAi, splitSummary, DEFAULT_REQUEST, type AiState } from "./aiview.ts";
+import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, type Process, type Version, type VersionInfo } from "./api.ts";
 import { check, type Problem } from "./check.ts";
 import { samplesGetter } from "./demo.ts";
@@ -441,12 +441,14 @@ function setTab(next: string) {
 }
 document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("click", () => setTab(b.getAttribute("data-tab")!)));
 
-// The AI tab: this process's documents, a request, and what the AI did. Reset on a new process.
+// The Process Assistant: this process's documents and the conversation, kept in the page only.
+// Reloading, another process or New conversation starts a new one.
 
 let left = jsonMode && store.get("left") !== "ai" ? "json" : "ai"; // ?json opens on the JSON
 const aiBox = $<HTMLElement>("#ai");
-const freshAi = (): AiState => ({ title: "", docs: [], request: "", draft: "", running: false, log: [], summary: "", open: { questions: false, steps: false } });
+const freshAi = (): AiState => ({ title: "", docs: [], draft: "", turns: [] });
 let ai: AiState = freshAi();
+const turn = (): Turn | undefined => ai.turns[ai.turns.length - 1];
 let aiStop: AbortController | null = null;
 
 function setLeft(next: string) {
@@ -465,7 +467,7 @@ function drawAi() {
       try {
         for (const f of files) await api.upload(processId, f);
       } catch (e) {
-        ai.log.push({ kind: "error", text: (e as Error).message });
+        fail(e);
       }
       docs = await api.docs(processId);
       drawAi();
@@ -479,6 +481,11 @@ function drawAi() {
     },
     run: (request) => runAi(request),
     edit: (draft) => (ai.draft = draft),
+    reset: () => {
+      if (turn()?.running) return;
+      ai = freshAi();
+      drawAi();
+    },
     stop: () => aiStop?.abort(),
     docUrl: (d) => api.docUrl(processId, d),
   });
@@ -495,23 +502,29 @@ function lock(on: boolean) {
 }
 
 async function runAi(request: string) {
-  if (!loaded || ai.running) return;
+  if (!loaded || turn()?.running) return;
   const id = processId;
-  ai = { ...freshAi(), request: request.trim() || DEFAULT_REQUEST, draft: "", running: true, startedAt: Date.now() };
+  // What was said before goes with the request, so a follow-up ("make that shorter", an answer to
+  // one of its questions) makes sense to it.
+  const history = historyOf(ai.turns);
+  const t = newTurn(request.trim() || DEFAULT_REQUEST);
+  ai.turns.push(t);
+  ai.draft = "";
   aiStop = new AbortController();
   lock(true);
   drawAi();
   // The clock while it works; only the time changes, so only the time is redrawn.
   const tick = setInterval(() => {
-    const t = aiBox.querySelector(".ai-elapsed");
-    if (t) t.textContent = clock(Date.now() - ai.startedAt!);
+    const shown = aiBox.querySelectorAll(".ai-elapsed");
+    const last = shown[shown.length - 1];
+    if (last) last.textContent = clock(Date.now() - t.startedAt!);
   }, 1000);
   let saved: number | undefined;
   try {
     const res = await fetch(`/api/processes/${encodeURIComponent(id)}/ai`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ json: view.state.doc.toString(), request: ai.request }),
+      body: JSON.stringify({ json: view.state.doc.toString(), request: t.request, history }),
       signal: aiStop.signal,
     });
     if (!res.ok || !res.body) throw new Error((await res.json().catch(() => ({}))).error ?? `${res.status}`);
@@ -528,11 +541,11 @@ async function runAi(request: string) {
     }
   } catch (e) {
     const stopped = (e as Error).name === "AbortError";
-    ai.trouble = stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message;
+    t.trouble = stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message;
   }
   clearInterval(tick);
-  ai.seconds ??= (Date.now() - ai.startedAt!) / 1000;
-  ai.running = false;
+  t.seconds ??= (Date.now() - t.startedAt!) / 1000;
+  t.running = false;
   aiStop = null;
   lock(false);
   if (saved !== undefined && processId === id) {
@@ -548,36 +561,37 @@ type AiEvent =
   | { type: "note"; text: string }
   | { type: "edit"; tool: string; json: string; problems: string[]; errors: number }
   | { type: "refused"; tool: string; reason: string }
-  | { type: "usage"; usage: AiState["usage"]; cost: number }
+  | { type: "usage"; usage: Turn["usage"]; cost: number }
   | { type: "done"; changed: boolean; summary: string; stoppedEarly?: string; version?: number }
   | { type: "error"; message: string };
 
 // One event from the AI. Returns the version it saved, if this is the end.
 function onAiEvent(e: AiEvent): number | undefined {
+  const t = turn()!;
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
-  if (e.type === "start") ai.log.push({ kind: "note", text: `${e.model[0].toUpperCase()}${e.model.slice(1)} is reading ${plural(e.docs, "document")}, the page and its problems...` });
-  if (e.type === "note") ai.log.push({ kind: "note", text: e.text });
+  if (e.type === "start") t.log.push({ kind: "note", text: `${e.model[0].toUpperCase()}${e.model.slice(1)} is reading ${plural(e.docs, "document")}, the page and its problems...` });
+  if (e.type === "note") t.log.push({ kind: "note", text: e.text });
   if (e.type === "edit") {
     setText(e.json);
     const warnings = e.problems.length - e.errors;
     const what = e.tool === "write_json" ? "Wrote the page" : "Changed part of the page";
     const left = e.errors || warnings ? [e.errors && plural(e.errors, "error"), warnings && plural(warnings, "warning")].filter(Boolean).join(", ") : "no problems";
-    ai.log.push({ kind: "edit", text: `${what}: ${left}` });
-    ai.problems = { errors: e.errors, warnings };
+    t.log.push({ kind: "edit", text: `${what}: ${left}` });
+    t.problems = { errors: e.errors, warnings };
   }
-  if (e.type === "refused") ai.log.push({ kind: "refused", text: `An edit didn't apply: ${e.reason}` });
+  if (e.type === "refused") t.log.push({ kind: "refused", text: `An edit didn't apply: ${e.reason}` });
   if (e.type === "usage") {
-    ai.usage = e.usage;
-    ai.cost = e.cost;
+    t.usage = e.usage;
+    t.cost = e.cost;
   }
-  if (e.type === "error") ai.trouble = e.message;
+  if (e.type === "error") t.trouble = e.message;
   if (e.type === "done") {
     const { remark } = splitSummary(e.summary);
-    if (remark) ai.log.push({ kind: "note", text: remark });
-    ai.summary = e.summary;
-    ai.seconds = (Date.now() - ai.startedAt!) / 1000;
-    if (e.stoppedEarly) ai.trouble = `Stopped early: ${e.stoppedEarly}`;
-    ai.result = e.version ? `Saved as v${e.version}` : "No changes to save";
+    if (remark) t.log.push({ kind: "note", text: remark });
+    t.summary = e.summary;
+    t.seconds = (Date.now() - t.startedAt!) / 1000;
+    if (e.stoppedEarly) t.trouble = `Stopped early: ${e.stoppedEarly}`;
+    t.result = e.version ? `Saved as v${e.version}` : "No changes to save";
     drawAi();
     return e.version;
   }

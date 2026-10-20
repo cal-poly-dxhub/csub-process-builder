@@ -1,5 +1,7 @@
 // The Process Assistant, the left side of Build: a conversation, with what to ask and the
-// process's documents below. It's the AI that drafts and edits the process (server/agent.ts). Its edits land in the page as they happen, so the diagram and Run on the right follow.
+// process's documents below. It's the AI that drafts and edits the process (server/agent.ts); its
+// edits land in the page as they happen, so the diagram and Run on the right follow. The
+// conversation lives in the page only: reloading, switching process or New conversation ends it.
 
 import { fillable, type Doc } from "./sources.ts";
 import { el } from "./ui.ts";
@@ -11,11 +13,9 @@ export interface Usage {
   output: number;
 }
 
-export interface AiState {
-  title: string;
-  docs: Doc[];
-  request: string; // what was sent
-  draft: string; // what's in the box
+// One request and what came of it.
+export interface Turn {
+  request: string;
   running: boolean;
   log: { kind: "note" | "edit" | "refused" | "error"; text: string }[]; // every step, folded away
   summary: string;
@@ -29,10 +29,30 @@ export interface AiState {
   open: { questions: boolean; steps: boolean }; // which folds are open
 }
 
+export interface AiState {
+  title: string;
+  docs: Doc[];
+  draft: string; // what's in the box
+  turns: Turn[]; // this conversation, oldest first
+}
+
+export const newTurn = (request: string): Turn => ({ request, running: true, log: [], summary: "", startedAt: Date.now(), open: { questions: false, steps: false } });
+
+// The conversation so far, for the next request: each request and the reply it got. The
+// assistant's steps and edits stay out; the page it gets is always the current one.
+export const MAX_HISTORY = 10;
+export function historyOf(turns: Turn[]): { request: string; reply: string }[] {
+  return turns
+    .filter((t) => !t.running)
+    .slice(-MAX_HISTORY)
+    .map((t) => ({ request: t.request, reply: t.summary.trim() || [t.result, t.trouble].filter(Boolean).join(". ") || "(no reply)" }));
+}
+
 export interface AiHandlers {
   upload(files: File[]): void;
   remove(name: string): void;
   run(request: string): void;
+  reset(): void; // New conversation
   edit(draft: string): void; // the box's text, kept across redraws
   stop(): void;
   docUrl(doc: Doc): string;
@@ -54,6 +74,7 @@ const ICONS = {
   send: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   stop: '<svg viewBox="0 0 24 24" width="14" height="14"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
   file: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  pencil: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
 };
@@ -74,19 +95,20 @@ const SUGGESTIONS = [
 // The left side of Build: the Process Assistant, laid out like Claude. Before the first request, a
 // title with the box to ask in under it and a few ways to start; after, the conversation with the
 // box under it. The process's documents sit in their own card just under the box, with room for
-// full names. Each request starts fresh, so the conversation is the latest one.
+// full names. The conversation is this visit's: New conversation starts it over.
 export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
-  const asked = s.running || s.log.length > 0 || !!s.result || !!s.trouble;
-  const request = el("textarea", { id: "ai-request", rows: 1, placeholder: asked ? "Ask for another change" : "Ask for a change to this process", disabled: s.running, "aria-label": "Ask the Process Assistant" }, s.draft);
-  const send = s.running
+  const asked = s.turns.length > 0;
+  const running = s.turns.at(-1)?.running ?? false;
+  const request = el("textarea", { id: "ai-request", rows: 1, placeholder: asked ? "Ask a follow-up" : "Ask for a change to this process", disabled: running, "aria-label": "Ask the Process Assistant" }, s.draft);
+  const send = running
     ? el("button", { type: "button", class: "ai-send stop", title: "Stop. Its edits so far stay.", "aria-label": "Stop", onclick: on.stop }, icon("stop"))
     : el("button", { type: "button", class: "ai-send", title: "Send (Enter)", "aria-label": "Send", disabled: !s.draft.trim(), onclick: () => on.run(request.value) }, icon("send"));
   request.addEventListener("input", () => {
     on.edit(request.value);
-    if (!s.running) (send as HTMLButtonElement).disabled = !request.value.trim();
+    if (!running) (send as HTMLButtonElement).disabled = !request.value.trim();
   });
   request.addEventListener("keydown", (e) => {
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !s.running && request.value.trim()) {
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !running && request.value.trim()) {
       e.preventDefault();
       on.run(request.value);
     }
@@ -95,7 +117,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
     type: "file",
     multiple: true,
     accept: ".pdf,.txt,.md",
-    disabled: s.running,
+    disabled: running,
     hidden: true,
     onchange: (e: Event) => {
       const files = [...((e.target as HTMLInputElement).files ?? [])];
@@ -123,13 +145,16 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
               icon("file"),
               el("a", { href: on.docUrl(d), target: "_blank", rel: "noopener", class: "doc-name", title: d.name }, d.name),
               el("span", { class: "doc-meta" }, ` ${describe(d)}, ${size(d.size)}`),
-              el("button", { type: "button", class: "doc-remove", disabled: s.running, title: `Remove ${d.name}`, "aria-label": `Remove ${d.name}`, onclick: () => on.remove(d.name) }, icon("x")),
+              el("button", { type: "button", class: "doc-remove", disabled: running, title: `Remove ${d.name}`, "aria-label": `Remove ${d.name}`, onclick: () => on.remove(d.name) }, icon("x")),
             ),
           ),
         )
       : el("p", { class: "ai-docs-empty" }, "Add the forms and documents this process comes from: PDF, text or markdown."),
   );
-  const box = el("div", { class: "ai-box" }, request, el("div", { class: "ai-box-row" }, send));
+  const fresh = asked
+    ? el("button", { type: "button", class: "ai-new", disabled: running, title: "Start over: the assistant forgets this conversation", onclick: on.reset }, icon("pencil"), "New conversation")
+    : null;
+  const box = el("div", { class: "ai-box" }, request, el("div", { class: "ai-box-row" }, fresh, send));
 
   if (!asked) {
     root.replaceChildren(
@@ -159,7 +184,11 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
     );
     return;
   }
-  const thread = el("div", { class: "ai-thread" }, el("div", { class: "you-said" }, el("p", {}, s.request)), results(s));
+  const thread = el(
+    "div",
+    { class: "ai-thread" },
+    s.turns.map((t) => [el("div", { class: "you-said" }, el("p", {}, t.request)), results(t)]),
+  );
   root.replaceChildren(thread, el("div", { class: "ai-composer" }, box, documents));
   thread.scrollTop = thread.scrollHeight;
 }
@@ -197,9 +226,9 @@ export function splitSummary(raw: string): { remark: string; summary: string; qu
 }
 
 // What it's doing, or what it did: one line, the summary, and the rest folded away.
-function results(s: AiState): HTMLElement {
+function results(s: Turn): HTMLElement {
   const { summary, questions } = splitSummary(s.summary);
-  const fold = (key: keyof AiState["open"], label: string, ...kids: (HTMLElement | null)[]) => {
+  const fold = (key: keyof Turn["open"], label: string, ...kids: (HTMLElement | null)[]) => {
     const d = el("details", { class: "ai-more", open: s.open[key] }, el("summary", {}, label), ...kids);
     d.addEventListener("toggle", () => (s.open[key] = d.open));
     return d;
