@@ -65,6 +65,22 @@ function catalogChecks(make: () => Catalog) {
     await expect(c.publish("a", 9, by)).rejects.toThrow('No version 9 of "a"');
   });
 
+  test("deleting a process takes every row under it, and nothing else", async () => {
+    const c = make();
+    await make1(c, "a", "A");
+    await make1(c, "b", "B");
+    await c.save({ id: "a", json: '{"title":"A2"}', note: "n", sources: [], by });
+    await c.publish("a", 2, by);
+    await c.putDoc("a", { name: "f.pdf", size: 1, type: "application/pdf", sha256: "s", fields: null }, by);
+    expect(await c.remove("a")).toBe(4); // the list entry, two versions, one document
+    expect(await c.open("a")).toBeUndefined();
+    expect(await c.get("a", 1)).toBeUndefined();
+    expect((await c.list()).map((p) => p.id)).toEqual(["b"]);
+    expect(await c.published()).toEqual([]);
+    expect((await c.open("b"))!.versions.length).toBe(1);
+    expect(await c.remove("a")).toBe(0);
+  });
+
   test("documents are filed under their process", async () => {
     const c = make();
     await make1(c, "a", "A");
@@ -130,6 +146,7 @@ describe.skipIf(!process.env.BLOCKS_TEST_DYNAMO)("catalog (DynamoDB, a throwaway
       publish: (x, v, b) => strip(() => c.publish(id(x), v, b)),
       putDoc: (x, d, b) => strip(() => c.putDoc(id(x), d, b)),
       removeDoc: (x, name) => c.removeDoc(id(x), name),
+      remove: (x) => c.remove(id(x)),
     };
   });
 });

@@ -107,6 +107,26 @@ describe("who may do what", () => {
   });
 });
 
+describe("deleting a process", () => {
+  test("builders only; the versions, the document records and the files all go", async () => {
+    who = BUILDER;
+    await call("POST", "/api/processes", { name: "Throwaway" });
+    const where = await call("POST", "/api/processes/throwaway/docs/upload", { name: "a.md", type: "text/markdown", size: 3 });
+    await call("PUT", where.data.url as string, undefined, Buffer.from("# A"));
+    await call("POST", "/api/processes/throwaway/docs/a.md/register");
+    who = STAFF;
+    expect((await call("DELETE", "/api/processes/throwaway")).status).toBe(403);
+    who = BUILDER;
+    const gone = await call("DELETE", "/api/processes/throwaway");
+    expect(gone.status).toBe(200);
+    expect(gone.data.rows).toBe(3); // the list entry, v1, the document
+    expect((await call("GET", "/api/processes/throwaway")).status).toBe(404);
+    expect(fs.existsSync(path.join(service.options.data, "docs", "throwaway"))).toBe(false);
+    expect(((await call("GET", "/api/processes")).data as { id: string }[]).map((p) => p.id)).not.toContain("throwaway");
+    expect((await call("DELETE", "/api/processes/throwaway")).status).toBe(404);
+  });
+});
+
 describe("documents, in three calls", () => {
   test("upload says where, the bytes go there, register keeps the record; then a link, and delete", async () => {
     who = BUILDER;

@@ -76,6 +76,7 @@ export interface Docs {
   read(id: string, name: string): Promise<Buffer>;
   save(id: string, name: string, bytes: Buffer): Promise<Doc>; // written here, then described
   remove(id: string, name: string): Promise<void>;
+  removeAll(id: string): Promise<void>; // every file the process has
   describe(id: string, name: string): Promise<Doc>; // the stored file's record; too big, it's removed and refused
   uploadLink(id: string, name: string, type: string, size: number): Promise<Link>;
   downloadLink(id: string, name: string): Promise<string>;
@@ -120,6 +121,10 @@ export class DocStore implements Docs {
 
   async remove(id: string, name: string): Promise<void> {
     await fs.rm(this.file(id, name), { force: true });
+  }
+
+  async removeAll(id: string): Promise<void> {
+    await fs.rm(path.join(this.dir, checkId(id)), { recursive: true, force: true });
   }
 
   async describe(id: string, name: string): Promise<Doc> {
@@ -183,6 +188,16 @@ export class S3Docs implements Docs {
 
   async remove(id: string, name: string): Promise<void> {
     await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: this.key(id, name) }));
+  }
+
+  async removeAll(id: string): Promise<void> {
+    const under = `${this.prefix}${checkId(id)}/`;
+    let token: string | undefined;
+    do {
+      const page = await this.s3.send(new ListObjectsV2Command({ Bucket: this.bucket, Prefix: under, ContinuationToken: token }));
+      for (const o of page.Contents ?? []) await this.s3.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: o.Key! }));
+      token = page.NextContinuationToken;
+    } while (token);
   }
 
   async describe(id: string, name: string): Promise<Doc> {

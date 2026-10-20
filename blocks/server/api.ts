@@ -167,6 +167,16 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id
   if (!sub && method === "GET") return send(res, 200, await opened()), true;
 
+  // DELETE /api/processes/:id: the process, every version, its documents' records and files.
+  if (!sub && method === "DELETE") {
+    builders();
+    await opened();
+    const rows = await catalog.remove(id);
+    await docs.removeAll(id);
+    log(`  deleted ${id}: ${rows} rows and its documents, by ${by}`);
+    return send(res, 200, { ok: true, rows }), true;
+  }
+
   // /api/processes/:id/publish: this version is the one the Processes screen runs
   if (sub === "publish" && !a && method === "POST") {
     builders();

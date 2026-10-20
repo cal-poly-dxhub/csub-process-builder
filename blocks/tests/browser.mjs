@@ -480,6 +480,31 @@ try {
   check("header: and says what's published", metas[0] === "Version 2, published", metas.join(" | "));
   await page.keyboard.press("Escape");
   check("header: Esc closes it", !(await page.isVisible("#process-menu")));
+
+  // This process: rename, then delete.
+  await page.click("#proc-settings");
+  check("settings: the process menu opens with its name to change", (await page.isVisible("#proc-settings-menu")) && (await page.inputValue("#rename-input")) === "Hire a student assistant", await page.inputValue("#rename-input"));
+  await page.fill("#rename-input", "Hire a student worker");
+  await page.click("#rename");
+  await pause(800);
+  check("rename: the new name shows, as a new version", (await page.textContent("#process-title")) === "Hire a student worker" && (await state()) === "Version 3, not published, staff see version 2", `${await page.textContent("#process-title")} | ${await state()}`);
+  check("rename: History says so", (await versionNames())[0] === 'v3 · Renamed to "Hire a student worker"', (await versionNames())[0]);
+  await boxAt('.node[data-node="start"]');
+  await page.fill(field(["title"]), "Something else");
+  await pause(600);
+  await page.keyboard.press("Escape");
+  await page.click("#proc-settings");
+  check("rename: waits while there are unsaved changes", (await page.isDisabled("#rename-input")) && (await page.textContent("#rename-note")) === "Save or discard your changes first.");
+  await page.keyboard.press("Escape");
+  await page.click("#discard");
+  await pause(400);
+  await pick("travel-claim");
+  await pause(600);
+  await page.click("#proc-settings");
+  await page.click("#delete-process");
+  await pause(1000);
+  const left = await processNames();
+  check("delete: the process is gone, and another one opens", !left.includes("Travel claim") && (await openId()) !== "travel-claim" && left.length === 2, `${left.join(" | ")}, open: ${await openId()}`);
   await page.screenshot({ path: path.join(OUT, "9-edit.png") });
 
   // The Processes screen: the published ones, a search, and going through one.

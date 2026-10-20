@@ -19,7 +19,7 @@ import {
   ResourceNotFoundException,
   waitUntilTableExists,
 } from "@aws-sdk/client-dynamodb";
-import { DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
+import { BatchWriteCommand, DeleteCommand, DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, TransactWriteCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
 import type { Doc } from "../src/sources.ts";
 
 export interface Source {
@@ -76,6 +76,7 @@ export interface Catalog {
   publish(id: string, version: number, by: string): Promise<Process>;
   putDoc(id: string, doc: Doc, by: string): Promise<DocInfo>;
   removeDoc(id: string, name: string): Promise<void>;
+  remove(id: string): Promise<number>; // the process and everything under it; how many rows went
 }
 
 export const PROCESS = "process";
@@ -228,6 +229,14 @@ export class FileCatalog implements Catalog {
     return this.change((rows) => {
       const at = rows.findIndex((r) => r.id === id && r.row === docRow(name));
       if (at >= 0) rows.splice(at, 1);
+    });
+  }
+
+  remove(id: string) {
+    return this.change((rows) => {
+      const before = rows.length;
+      for (let i = rows.length - 1; i >= 0; i--) if (rows[i].id === id) rows.splice(i, 1);
+      return before - rows.length;
     });
   }
 }
@@ -386,6 +395,31 @@ export class TableCatalog implements Catalog {
 
   async removeDoc(id: string, name: string) {
     await this.db.send(new DeleteCommand({ TableName: this.table, Key: { id, row: docRow(name) } }));
+  }
+
+  // Every row under the process: its keys, then deletes 25 at a time (DynamoDB's batch size).
+  // The list entry goes last, so a delete cut short leaves a process that's still listed and can
+  // be deleted again, never versions with no list entry.
+  async remove(id: string) {
+    const keys: { id: string; row: string }[] = [];
+    let start: Record<string, unknown> | undefined;
+    do {
+      const page = await this.db.send(
+        new QueryCommand({ TableName: this.table, KeyConditionExpression: "#id = :id", ProjectionExpression: "#id, #row", ExpressionAttributeNames: { "#id": "id", "#row": "row" }, ExpressionAttributeValues: { ":id": id }, ExclusiveStartKey: start }),
+      );
+      keys.push(...((page.Items ?? []) as { id: string; row: string }[]));
+      start = page.LastEvaluatedKey;
+    } while (start);
+    const ordered = [...keys.filter((k) => k.row !== PROCESS), ...keys.filter((k) => k.row === PROCESS)];
+    for (let i = 0; i < ordered.length; i += 25) {
+      let requests: Record<string, unknown>[] | undefined = ordered.slice(i, i + 25).map((Key) => ({ DeleteRequest: { Key } }));
+      for (let attempt = 0; requests?.length && attempt < 5; attempt++) {
+        const out = await this.db.send(new BatchWriteCommand({ RequestItems: { [this.table]: requests } }));
+        requests = out.UnprocessedItems?.[this.table] as Record<string, unknown>[] | undefined;
+      }
+      if (requests?.length) throw new Error(`Couldn't delete all of "${id}"; try again`);
+    }
+    return keys.length;
   }
 
   // For moving rows in from elsewhere (scripts/move-catalog.ts): written only if not there yet.

@@ -10,7 +10,7 @@ import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { modify } from "jsonc-parser";
+import { applyEdits, modify } from "jsonc-parser";
 import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
 import { authFor, loadConfig, type Auth } from "./auth.ts";
@@ -628,6 +628,7 @@ function edited(): boolean {
 // The Build header: where the open version stands, and only the buttons that apply to that.
 const buttons = {
   history: $<HTMLButtonElement>("#history-button"),
+  settings: $<HTMLButtonElement>("#proc-settings"),
   latest: $<HTMLButtonElement>("#latest"),
   discard: $<HTMLButtonElement>("#discard"),
   save: $<HTMLButtonElement>("#save"),
@@ -646,10 +647,10 @@ function showState() {
   let sub = "";
   // While the assistant works, the line keeps saying which version it started from; its edits
   // show on the diagram, and the buttons wait until it's done.
-  if (!busy && edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["history", "discard", "save"]];
-  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["history", "latest", "restore"]];
-  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", ["history"]];
-  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["history", "publish"]];
+  if (!busy && edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["history", "settings", "discard", "save"]];
+  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["history", "settings", "latest", "restore"]];
+  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", ["history", "settings"]];
+  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["history", "settings", "publish"]];
   if (busy) shown = [];
   if (live && live !== n) sub = `Staff see version ${live}`;
   stateLabel.className = `state ${tone}`;
@@ -701,6 +702,56 @@ popover(processButton, $("#process-menu"), () => {
 });
 popover(buttons.history, $("#history-menu"), () => historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" }));
 popover($("#key-button"), $("#key-menu"));
+
+// This process: rename it (a new version with the new title) or delete it. Renaming waits for
+// unsaved changes to be saved or discarded, so it never saves edits nobody meant to keep.
+const renameInput = $<HTMLInputElement>("#rename-input");
+const renameNote = $<HTMLElement>("#rename-note");
+popover(buttons.settings, $("#proc-settings-menu"), () => {
+  renameInput.value = loaded?.title ?? "";
+  const blocked = edited();
+  renameInput.disabled = blocked;
+  $<HTMLButtonElement>("#rename").disabled = blocked;
+  renameNote.textContent = blocked ? "Save or discard your changes first." : "Renaming saves a new version. Publish it for staff to see the new name.";
+  if (!blocked) renameInput.select();
+});
+$("#rename-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const title = renameInput.value.trim();
+  if (!loaded || !title || edited()) return;
+  if (title === loaded.title) return closeMenus();
+  try {
+    const json = applyEdits(loaded.json, modify(loaded.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
+    const saved = await api.save(processId, json, `Renamed to "${title}"`);
+    closeMenus();
+    clearNotice();
+    await refreshProcesses();
+    await open(processId, saved.version);
+  } catch (err) {
+    renameNote.textContent = (err as Error).message;
+  }
+});
+$("#delete-process").addEventListener("click", async () => {
+  if (!loaded) return;
+  const title = proc?.title ?? loaded.title;
+  const what = `${versions.length} version${versions.length === 1 ? "" : "s"}${docs.length ? ` and ${docs.length} document${docs.length === 1 ? "" : "s"}` : ""}`;
+  if (!confirm(`Delete "${title}"? Its ${what} go too${proc?.published ? ", and staff will no longer see it" : ""}. This can't be undone.`)) return;
+  try {
+    const gone = processId;
+    await api.deleteProcess(gone);
+    edits.clear(gone);
+    closeMenus();
+    clearNotice();
+    await refreshProcesses();
+    // The list can lag a moment behind a delete.
+    processes = processes.filter((p) => p.id !== gone);
+    showProcesses();
+    if (processes[0]) await open(processes[0].id);
+    else fail(new Error("There are no processes left. Start one from the process menu."));
+  } catch (err) {
+    fail(err);
+  }
+});
 processFind.addEventListener("input", showProcesses);
 
 // 2026-10-19T16:20Z -> "just now", "5 min ago", "3 h ago", "Oct 6"
