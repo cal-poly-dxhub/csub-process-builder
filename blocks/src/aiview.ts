@@ -72,8 +72,8 @@ const SUGGESTIONS = [
 
 // The left side of Build: the Process Assistant, laid out like Claude. Before the first request, a
 // title with the box to ask in under it and a few ways to start; after, the conversation with the
-// box under it. The process's documents along the bottom, with room for full names. Each request
-// starts fresh, so the conversation is the latest one.
+// box under it. The process's documents sit in their own card just under the box, with room for
+// full names. Each request starts fresh, so the conversation is the latest one.
 export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
   const asked = s.running || s.log.length > 0 || !!s.result || !!s.trouble;
   const request = el("textarea", { id: "ai-request", rows: 1, placeholder: asked ? "Ask for another change" : "Ask for a change to this process", disabled: s.running, "aria-label": "Ask the Process Assistant" }, s.draft);
@@ -138,6 +138,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
         el("h2", {}, "Process Assistant"),
         el("p", {}, "I can help synthesize information into helpful, repeatable processes."),
         box,
+        documents,
         el(
           "div",
           { class: "ai-suggestions" },
@@ -154,12 +155,11 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
           ),
         ),
       ),
-      documents,
     );
     return;
   }
   const thread = el("div", { class: "ai-thread" }, el("div", { class: "you-said" }, el("p", {}, s.request)), results(s));
-  root.replaceChildren(thread, el("div", { class: "ai-composer" }, box), documents);
+  root.replaceChildren(thread, el("div", { class: "ai-composer" }, box, documents));
   thread.scrollTop = thread.scrollHeight;
 }
 

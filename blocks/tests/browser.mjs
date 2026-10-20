@@ -359,7 +359,8 @@ try {
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
   check("ai: nothing unsaved after", !(await state()).startsWith("Unsaved"), await state());
-  await page.screenshot({ path: path.join(OUT, "8-ai-reply.png") });
+  await pause(300);
+  await page.screenshot({ path: path.join(OUT, "8-ai-reply.png"), clip: { x: 0, y: 150, width: 640, height: 420 } });
   await page.click('.docs li:has-text("notes.md") button');
   await pause(500);
   check("ai: removing a document", (await docLines()).length === 1);

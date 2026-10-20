@@ -470,7 +470,7 @@ form.fields { display: flex; flex-direction: column; gap: 12px; margin-top: 12px
 .err { color: var(--red); }
 
 /* The Process Assistant, left, laid out like Claude: a title and the box to ask in before the first
-   request; then the conversation, with the box under it; the documents along the bottom. */
+   request; then the conversation, with the box under it; the documents in a card under the box. */
 .ai-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
 .icon { display: inline-flex; line-height: 0; }
 
@@ -509,7 +509,7 @@ form.fields { display: flex; flex-direction: column; gap: 12px; margin-top: 12px
 .ai-more { margin-top: 4px; font-size: 13px; }
 .ai-more > summary { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; color: var(--muted); list-style: none; }
 .ai-more > summary::-webkit-details-marker { display: none; }
-.ai-more > summary::before { content: ""; width: 6px; height: 6px; margin-right: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.ai-more > summary::before { content: ""; width: 6px; height: 6px; margin-right: 2px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); }
 .ai-more[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
 .ai-more > summary:hover { color: var(--ink); }
 .ai-more > :not(summary) { margin: 6px 0 4px 11px; padding-left: 12px; border-left: 2px solid var(--line); }
@@ -520,16 +520,16 @@ form.fields { display: flex; flex-direction: column; gap: 12px; margin-top: 12px
 .ai-log li.refused, .ai-log li.error { color: var(--red); }
 .small { font-size: 12px; }
 
-/* The documents: full-width rows along the bottom, scrolling past a few. */
-.ai-docs { flex: none; padding: 12px 16px 12px; border-top: 1px solid var(--line); background: #fcfcfd; }
+/* The documents: their own card just under the box, full-width rows, scrolling past a few. */
+.ai-docs { flex: none; margin-top: 10px; padding: 10px 14px 10px; border: 1px solid var(--line); border-radius: 14px; background: #fafbfc; }
 .ai-docs-head { display: flex; align-items: center; margin-bottom: 6px; }
 .ai-docs h3 { margin: 0; font-size: 13px; font-weight: 600; color: var(--ink); }
 .ai-docs h3 .count { font-weight: 400; color: var(--faint); }
 .ai-add { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px 3px 7px; border: 1px solid var(--line); border-radius: 6px; font-size: 13px; color: var(--muted); cursor: pointer; }
 .ai-add:hover { background: var(--panel); color: var(--ink); border-color: #cfd5df; }
-.ai-docs .docs { margin: 0 -6px; padding: 0; list-style: none; max-height: 26vh; overflow: auto; }
+.ai-docs .docs { margin: 0 -6px; padding: 0; list-style: none; max-height: 22vh; overflow: auto; }
 .doc-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
-.doc-row:hover { background: var(--panel); }
+.doc-row:hover { background: #eef0f3; }
 .doc-row .icon { flex: none; color: var(--brand); }
 .doc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: var(--ink); text-decoration: none; }
 .doc-name:hover { color: var(--brand); text-decoration: underline; }
