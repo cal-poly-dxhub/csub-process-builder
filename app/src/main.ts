@@ -708,6 +708,7 @@ function menuView(name: string) {
 }
 popover(processButton, processMenu, () => {
   menuView("main");
+  $<HTMLButtonElement>("#unpublish").hidden = !proc?.published;
   processFind.value = "";
   showProcesses();
   processFind.focus();
@@ -740,6 +741,20 @@ $("#rename-form").addEventListener("submit", async (e) => {
     await open(processId, saved.version);
   } catch (err) {
     renameNote.textContent = (err as Error).message;
+  }
+});
+// Unpublish: off the Processes screen until it's published again. Every version stays.
+$("#unpublish").addEventListener("click", async () => {
+  if (!proc?.published) return;
+  closeMenus();
+  if (!confirm(`Take "${proc.published.title}" off the Processes screen? Staff won't see it until you publish it again.`)) return;
+  try {
+    proc = await api.unpublish(processId);
+    clearNotice();
+    showVersions();
+    await refreshProcesses();
+  } catch (err) {
+    fail(err);
   }
 });
 $("#delete-process").addEventListener("click", async () => {

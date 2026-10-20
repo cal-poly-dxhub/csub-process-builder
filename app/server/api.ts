@@ -191,6 +191,15 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     return send(res, 200, p), true;
   }
 
+  // DELETE /api/processes/:id/publish: off the Processes screen, until it's published again.
+  if (sub === "publish" && !a && method === "DELETE") {
+    builders();
+    await opened();
+    const p = await catalog.unpublish(id);
+    log(`  unpublished ${id}`);
+    return send(res, 200, p), true;
+  }
+
   // /api/processes/:id/rename: the process's name, everywhere at once. The newest version is saved
   // again under it (so an older one being looked at never comes back), and when the process is
   // published, staff see the new name straight away; what they go through changes only on Publish.

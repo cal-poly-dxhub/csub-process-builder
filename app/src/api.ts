@@ -103,6 +103,7 @@ export const api = {
   save: (id: string, json: string, note: string) => call<Version>("POST", `${p(id)}/v`, { json, note }),
   publish: (id: string, version: number) => call<Process>("POST", `${p(id)}/publish`, { version }),
   rename: (id: string, title: string) => call<Version>("POST", `${p(id)}/rename`, { title }),
+  unpublish: (id: string) => call<Process>("DELETE", `${p(id)}/publish`),
   deleteProcess: (id: string) => call<{ ok: true; rows: number }>("DELETE", p(id)),
   docs: (id: string) => call<DocInfo[]>("GET", `${p(id)}/docs`),
   // Three calls: where to put the bytes, the bytes, then the file's record.

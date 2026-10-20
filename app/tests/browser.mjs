@@ -475,7 +475,7 @@ try {
   check("header: published and up to date, nothing to click", (await state()) === "Version 2, published" && (await page.$$(".head-actions button:visible")).length === 0, await state());
   await page.click("#process-button");
   const rows = await page.$$eval('[data-view="main"] :is(.menu-head, .menu-row)', (n) => n.map((x) => x.textContent));
-  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Delete | Switch to", rows.join(" | "));
+  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Unpublish | Delete | Switch to", rows.join(" | "));
   await page.keyboard.press("Escape");
   await page.click("#history-button");
   const meta = await page.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent));
@@ -520,6 +520,20 @@ try {
   await pause(800);
   const boxTexts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
   check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 4, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for"), `${await state()} | ${boxTexts.join(" | ")}`);
+
+  // Unpublish: off the Processes screen, every version kept; then published again for the checks below.
+  await page.click("#process-button");
+  check("unpublish: offered while it's published", await page.isVisible("#unpublish"));
+  await page.click("#unpublish");
+  await pause(700);
+  const stillListed = await page.evaluate(async () => (await (await fetch("/api/published")).json()).map((p) => p.id));
+  check("unpublish: off the Processes screen, with Publish offered again", !stillListed.includes("student-hire") && (await state()) === "Version 4, not published" && (await page.isVisible("#publish")), `${stillListed.join(" | ")} | ${await state()}`);
+  await page.click("#process-button");
+  check("unpublish: not offered when nothing is published", !(await page.isVisible("#unpublish")));
+  await page.keyboard.press("Escape");
+  await page.click("#publish");
+  await pause(500);
+
   await pick("travel-claim");
   await pause(600);
   await page.click("#process-button");

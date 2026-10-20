@@ -65,6 +65,18 @@ function catalogChecks(make: () => Catalog) {
     await expect(c.publish("a", 9, by)).rejects.toThrow('No version 9 of "a"');
   });
 
+  test("unpublishing takes it off the Processes list and keeps every version", async () => {
+    const c = make();
+    await make1(c, "a", "Alpha");
+    await c.save({ id: "a", json: '{"title":"Alpha two"}', note: "n", sources: [], by });
+    await c.publish("a", 2, by);
+    const p = await c.unpublish("a");
+    expect(p.published).toBeUndefined();
+    expect(await c.published()).toEqual([]);
+    expect((await c.open("a"))!.versions.map((v) => v.version)).toEqual([2, 1]);
+    await expect(c.unpublish("nope")).rejects.toThrow('No process "nope"');
+  });
+
   test("retitling changes only the name staff see: same published version, same date", async () => {
     const c = make();
     await make1(c, "a", "Alpha");
@@ -156,6 +168,7 @@ describe.skipIf(!process.env.ADMIN_ASSISTANT_TEST_DYNAMO)("catalog (DynamoDB, a 
       save: (v) => strip(() => c.save({ ...v, id: id(v.id) })),
       publish: (x, v, b) => strip(() => c.publish(id(x), v, b)),
       retitle: (x, t) => strip(() => c.retitle(id(x), t)),
+      unpublish: (x) => strip(() => c.unpublish(id(x))),
       putDoc: (x, d, b) => strip(() => c.putDoc(id(x), d, b)),
       removeDoc: (x, name) => c.removeDoc(id(x), name),
       remove: (x) => c.remove(id(x)),
