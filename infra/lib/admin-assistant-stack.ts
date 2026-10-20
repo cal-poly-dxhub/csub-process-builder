@@ -170,14 +170,8 @@ export class AdminAssistantStack extends Stack {
         },
       },
     });
-    // Invoking a Function URL has needed lambda:InvokeFunction as well as InvokeFunctionUrl since
-    // October 2025, and the construct grants only the second. (The SJSU navigator's fix.)
-    new lambda.CfnPermission(this, "EdgeInvoke", {
-      action: "lambda:InvokeFunction",
-      functionName: api.functionArn,
-      principal: "cloudfront.amazonaws.com",
-      sourceArn: `arn:${this.partition}:cloudfront::${this.account}:distribution/${distribution.distributionId}`,
-    });
+    // Invoking a Function URL needs both lambda:InvokeFunctionUrl and lambda:InvokeFunction (since
+    // October 2025). This CDK grants both to the distribution; older ones granted only the first.
     const siteUrl = `https://${distribution.distributionDomainName}`;
 
     // Sign-in: the pool's own directory, invite only. The invitation email (the CSUB chat
