@@ -56,13 +56,12 @@
         </div>
       </div>
       <div class="pop">
-        <button id="history-button" type="button" class="icon-btn" aria-haspopup="true" aria-expanded="false" title="Version history" aria-label="Version history"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></button>
+        <button id="history-button" type="button" class="history-button" aria-haspopup="true" aria-expanded="false" title="Version history"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span id="state" class="state"></span></button>
         <div id="history-menu" class="menu history-menu" hidden>
           <p class="menu-head">Version history: <span id="history-count"></span>, newest first</p>
           <ul id="history-list" class="menu-list"></ul>
         </div>
       </div>
-      <span id="state" class="state"></span>
       <span id="notice" class="notice" role="alert"></span>
       <div class="head-actions">
         <button id="latest" type="button">Back to latest</button>
