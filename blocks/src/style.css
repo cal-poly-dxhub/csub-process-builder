@@ -645,7 +645,7 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 .doc-row { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 6px; }
 .doc-row:hover { background: #eef0f3; }
 .doc-row .icon { flex: none; color: var(--brand); }
-.doc-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px; color: var(--ink); text-decoration: none; }
+.doc-name { min-width: 0; padding: 0; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--ink); text-align: left; text-decoration: none; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
 .doc-name:hover { color: var(--brand); text-decoration: underline; }
 .doc-meta { flex: none; margin-left: auto; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .doc-remove { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--faint); cursor: pointer; opacity: 0; }
