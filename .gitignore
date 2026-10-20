@@ -8,3 +8,5 @@
 !/blocks/
 /blocks/node_modules/
 /blocks/.data/
+/blocks/dist/
+/blocks/lambda-dist/

@@ -1,0 +1,136 @@
+// The API over a real HTTP server, the way the page and the Lambda call it: who may do what, and
+// the three-call document upload. Offline: a local catalog file, documents on disk, the fake model.
+
+import fs from "node:fs";
+import http from "node:http";
+import os from "node:os";
+import path from "node:path";
+import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { route } from "../server/api.ts";
+import { fakeVerifier, whoFrom, type Who } from "../server/auth.ts";
+import { optionsFrom, start, type Service } from "../server/service.ts";
+
+const ROOT = path.join(__dirname, "..");
+const BUILDER: Who = { email: "pat@example.edu", builder: true };
+const STAFF: Who = { email: "sam@example.edu", builder: false };
+
+let service: Service;
+let server: http.Server;
+let base = "";
+let who: Who = BUILDER;
+
+beforeAll(async () => {
+  const data = fs.mkdtempSync(path.join(os.tmpdir(), "blocks-api-"));
+  service = await start(optionsFrom({ BLOCKS_OFFLINE: "1", BLOCKS_FAKE_MODEL: "1", BLOCKS_DATA: data }, ROOT));
+  server = http.createServer((req, res) => {
+    route(service, req, res, () => {}, who).catch((e) => {
+      res.statusCode = (e as { status?: number }).status ?? 500;
+      res.end(JSON.stringify({ error: (e as Error).message }));
+    });
+  });
+  await new Promise<void>((r) => server.listen(0, r));
+  base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+});
+afterAll(() => server.close());
+
+const call = async (method: string, url: string, body?: unknown, raw?: Buffer) => {
+  const res = await fetch(base + url, {
+    method,
+    headers: raw ? { "Content-Type": "application/octet-stream" } : body ? { "Content-Type": "application/json" } : undefined,
+    body: raw ? new Uint8Array(raw) : body ? JSON.stringify(body) : undefined,
+    redirect: "manual",
+  });
+  const text = await res.text();
+  let data: unknown;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    data = text;
+  }
+  return { status: res.status, data: data as Record<string, unknown> & unknown[] };
+};
+
+describe("who may do what", () => {
+  test("status says who's calling, and whether sign-in is on", async () => {
+    who = BUILDER;
+    expect((await call("GET", "/api/status")).data).toMatchObject({ user: "pat@example.edu", builder: true, auth: false });
+  });
+
+  test("builders see every process; others only what's published, at its published version", async () => {
+    who = BUILDER;
+    expect((await call("GET", "/api/processes")).data.length).toBe(2); // the two examples, seeded and published
+    const { data: v2 } = await call("POST", "/api/processes/student-hire/v", { json: '{"id":"student-hire","title":"Hire, edited","start":"s","blocks":[{"id":"s","type":"info","title":"S","text":"."}]}', note: "n" });
+    expect(v2.version).toBe(2);
+    who = STAFF;
+    expect((await call("GET", "/api/processes")).status).toBe(403);
+    expect(((await call("GET", "/api/published")).data as { id: string }[]).map((p) => p.id)).toEqual(["hospitality", "student-hire"]);
+    const opened = await call("GET", "/api/processes/student-hire");
+    expect(opened.status).toBe(200);
+    expect((opened.data.versions as { version: number }[]).map((v) => v.version)).toEqual([1]); // not the unpublished v2
+    expect((await call("GET", "/api/processes/student-hire/v/1")).status).toBe(200);
+    expect((await call("GET", "/api/processes/student-hire/v/2")).status).toBe(403);
+    for (const [method, url, body] of [
+      ["POST", "/api/processes", { name: "X" }],
+      ["POST", "/api/processes/student-hire/v", { json: "{}" }],
+      ["POST", "/api/processes/student-hire/publish", { version: 2 }],
+      ["POST", "/api/processes/student-hire/ai", { json: "{}" }],
+      ["POST", "/api/processes/student-hire/demo-samples", { json: "{}" }],
+      ["POST", "/api/processes/student-hire/docs/upload", { name: "a.md", type: "text/markdown", size: 1 }],
+      ["DELETE", "/api/processes/student-hire/docs/form-105.pdf"],
+      ["GET", "/api/people"],
+      ["POST", "/api/people", { email: "x@example.edu" }],
+    ] as [string, string, unknown?][]) {
+      expect((await call(method, url, body)).status, `${method} ${url}`).toBe(403);
+    }
+    who = BUILDER;
+    await call("POST", "/api/processes", { name: "Unpublished" });
+    who = STAFF;
+    expect((await call("GET", "/api/processes/unpublished")).status).toBe(403);
+  });
+
+  test("the token header: no token, a bad one, a usable one", async () => {
+    const verifier = fakeVerifier();
+    const token = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
+    const req = (header?: string) => ({ headers: header === undefined ? {} : { "x-admin-token": header } }) as unknown as http.IncomingMessage;
+    await expect(whoFrom(req(), verifier)).rejects.toThrow("Sign in first.");
+    await expect(whoFrom(req("nonsense"), verifier)).rejects.toThrow("Not a usable token");
+    expect(await whoFrom(req(`Bearer ${token({ email: "a@example.edu", "cognito:groups": ["builders"] })}`), verifier)).toEqual({ email: "a@example.edu", builder: true });
+    expect(await whoFrom(req(token({ email: "b@example.edu" })), verifier)).toEqual({ email: "b@example.edu", builder: false });
+  });
+
+  test("people: locally, just the one builder and no inviting", async () => {
+    who = BUILDER;
+    expect((await call("GET", "/api/people")).data).toEqual([{ email: "Local user", builder: true, status: "Signed up", invitedAt: "" }]);
+    const invited = await call("POST", "/api/people", { email: "x@example.edu", builder: true });
+    expect(invited.status).toBe(400);
+    expect(invited.data.error).toContain("no sign-in locally");
+  });
+});
+
+describe("documents, in three calls", () => {
+  test("upload says where, the bytes go there, register keeps the record; then a link, and delete", async () => {
+    who = BUILDER;
+    const where = await call("POST", "/api/processes/student-hire/docs/upload", { name: "notes.md", type: "text/markdown", size: 7 });
+    expect(where.data).toEqual({ url: "/api/processes/student-hire/docs/notes.md/bytes", method: "PUT" });
+    expect((await call("PUT", where.data.url as string, undefined, Buffer.from("# Notes"))).status).toBe(200);
+    const doc = await call("POST", "/api/processes/student-hire/docs/notes.md/register");
+    expect(doc.status).toBe(201);
+    expect(doc.data).toMatchObject({ name: "notes.md", size: 7, type: "text/markdown", fields: null, savedBy: "pat@example.edu" });
+    const listed = (await call("GET", "/api/processes/student-hire/docs")).data as { name: string }[];
+    expect(listed.map((d) => d.name)).toEqual(["form-105.pdf", "form-108.pdf", "notes.md"]);
+    expect((await call("GET", "/api/processes/student-hire/docs/notes.md/link")).data).toEqual({ url: "/api/processes/student-hire/docs/notes.md" });
+    expect((await call("GET", "/api/processes/student-hire/docs/notes.md")).data).toBe("# Notes");
+    who = STAFF;
+    expect((await call("GET", "/api/processes/student-hire/docs/notes.md/link")).status).toBe(200); // published, so readable
+    who = BUILDER;
+    expect((await call("DELETE", "/api/processes/student-hire/docs/notes.md")).status).toBe(200);
+    expect((await call("GET", "/api/processes/student-hire/docs/notes.md/link")).status).toBe(404);
+  });
+
+  test("only PDF, text and markdown, under 20 MB, and no folders in names", async () => {
+    who = BUILDER;
+    expect((await call("POST", "/api/processes/student-hire/docs/upload", { name: "virus.exe", type: "x", size: 1 })).data.error).toContain("Only PDF, text and markdown");
+    expect((await call("POST", "/api/processes/student-hire/docs/upload", { name: "big.pdf", type: "application/pdf", size: 21 * 1024 * 1024 })).data.error).toContain("over 20 MB");
+    expect((await call("POST", "/api/processes/student-hire/docs/upload", { name: "../../etc/passwd.md", type: "x", size: 1 })).data.url).toBe("/api/processes/student-hire/docs/passwd.md/bytes");
+  });
+});

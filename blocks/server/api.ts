@@ -1,14 +1,16 @@
-// The local server's API, as a Vite plugin: the catalog, each process's documents, publishing,
-// and the AI. Runs inside `npm run dev`, which is where the AWS login lives; the page never sees it.
+// The API: the catalog, each process's documents, publishing, people, and the AI. route() serves
+// it for the local server (a Vite plugin, below, inside `npm run dev`) and for the Lambda
+// (lambda.ts). Every call comes with who's calling; builders can do everything, anyone else can
+// only read and run what's published.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
-import path from "node:path";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
+import { fakeVerifier, Unauthorized, whoFrom, type Who } from "./auth.ts";
 import { sourcesOf, type Version } from "./catalog.ts";
-import { DocStore } from "./docs.ts";
-import { fakeSamples, makeSamples, SampleStore, type Made } from "./samples.ts";
+import { typeOf } from "./docs.ts";
+import { fakeSamples, makeSamples, type Made } from "./samples.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
 class HttpError extends Error {
@@ -39,7 +41,7 @@ async function jsonBody(req: IncomingMessage): Promise<Record<string, unknown>> 
   }
 }
 
-function send(res: ServerResponse, status: number, data: unknown) {
+export function send(res: ServerResponse, status: number, data: unknown) {
   res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
   res.end(JSON.stringify(data));
@@ -68,8 +70,9 @@ export function skeleton(id: string, title: string): string {
 }
 
 // Plain words for the errors people will actually hit.
-function explain(e: unknown): [number, string] {
+export function explain(e: unknown): [number, string] {
   if (e instanceof HttpError) return [e.status, e.message];
+  if (e instanceof Unauthorized) return [401, e.message];
   const name = (e as { name?: string }).name ?? "";
   const message = (e as Error).message ?? String(e);
   if (/Token|SSO|expired|credential/i.test(name + message)) {
@@ -95,24 +98,50 @@ function logEvent(log: Log, id: string, e: { type: string } & Record<string, unk
 // Demo samples being made now, so a second ask for the same page waits for the first.
 const making = new Map<string, Promise<Made>>();
 
-export async function route(service: Service, req: IncomingMessage, res: ServerResponse, log: Log = () => {}): Promise<boolean> {
+export async function route(service: Service, req: IncomingMessage, res: ServerResponse, log: Log = () => {}, who: Who): Promise<boolean> {
   const url = new URL(req.url ?? "/", "http://local");
   const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
   if (parts[0] !== "api") return false;
   const { catalog, docs } = service;
-  const by = service.options.user; // who's doing it; from the sign-in once there is one
+  const by = who.email;
+  const builders = () => {
+    if (!who.builder) throw new HttpError(403, "Builders only");
+  };
   const method = req.method ?? "GET";
   const [, area, id, sub, a, b] = parts;
 
   if (area === "status" && method === "GET") {
-    return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model, user: by }), true;
+    return send(res, 200, { catalog: service.where, model: service.options.fakeModel ? "a scripted fake (tests)" : service.options.model, user: by, builder: who.builder, auth: !!service.verifier }), true;
   }
-  // /api/published: what the Processes tab lists
+  // /api/published: what the Processes screen lists
   if (area === "published" && !id && method === "GET") return send(res, 200, await catalog.published()), true;
+
+  // /api/people: who can sign in. Builders invite, and say who else is a builder.
+  if (area === "people") {
+    builders();
+    if (!id && method === "GET") return send(res, 200, await service.people.list()), true;
+    if (!id && method === "POST") {
+      const input = await jsonBody(req);
+      const person = await service.people.invite(String(input.email ?? ""), input.builder === true).catch((e: Error) => {
+        throw new HttpError(400, e.message);
+      });
+      log(`  invited ${person.email}${person.builder ? " as a builder" : ""}`);
+      return send(res, 201, person), true;
+    }
+    if (id && method === "PUT") {
+      const input = await jsonBody(req);
+      await service.people.setBuilder(id, input.builder === true).catch((e: Error) => {
+        throw new HttpError(400, e.message);
+      });
+      return send(res, 200, { ok: true }), true;
+    }
+    throw new HttpError(404, "Not found");
+  }
   if (area !== "processes") throw new HttpError(404, "Not found");
 
   // /api/processes
   if (!id) {
+    builders();
     if (method === "GET") return send(res, 200, await catalog.list()), true;
     if (method === "POST") {
       const name = String((await jsonBody(req)).name ?? "").trim();
@@ -124,18 +153,23 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     }
   }
 
-  // The process, its versions and its documents, in one read.
+  // The process, its versions and its documents, in one read. Anyone signed in can read a
+  // published process; for them, only its published version is listed.
   const opened = async () => {
     const o = await catalog.open(id);
     if (!o) throw new HttpError(404, `No process "${id}"`);
-    return o;
+    if (who.builder) return o;
+    const live = o.process.published?.version;
+    if (!live) throw new HttpError(403, "This process isn't published");
+    return { ...o, versions: o.versions.filter((v) => v.version === live) };
   };
 
   // /api/processes/:id
   if (!sub && method === "GET") return send(res, 200, await opened()), true;
 
-  // /api/processes/:id/publish: this version is the one the Processes tab runs
+  // /api/processes/:id/publish: this version is the one the Processes screen runs
   if (sub === "publish" && !a && method === "POST") {
+    builders();
     await opened();
     const version = Number((await jsonBody(req)).version);
     if (!Number.isInteger(version)) throw new HttpError(400, "Say which version to publish");
@@ -149,6 +183,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id/v[/:version]
   if (sub === "v") {
     if (!a && method === "POST") {
+      builders();
       const { docs: list } = await opened();
       const input = await jsonBody(req);
       const json = String(input.json ?? "");
@@ -165,6 +200,8 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     const version = Number(a);
     if (!Number.isInteger(version)) throw new HttpError(404, "Not found");
     if (!b && method === "GET") {
+      const { process } = await opened();
+      if (!who.builder && process.published?.version !== version) throw new HttpError(403, "Only the published version");
       const v: Version | undefined = await catalog.get(id, version);
       if (!v) throw new HttpError(404, `No version ${version} of "${id}"`);
       return send(res, 200, v), true;
@@ -174,6 +211,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id/ai: the AI edits the page it's given. Events stream back one JSON line
   // each; when it's done, a changed page is saved as a new version.
   if (sub === "ai" && method === "POST") {
+    builders();
     const { docs: list } = await opened();
     const input = await jsonBody(req);
     const json = String(input.json ?? "");
@@ -197,6 +235,9 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       log(`  AI ${id}: the page went away, stopping`);
       stop.abort();
     });
+    // A line every 15s while the model thinks, so nothing between here and the browser gives up
+    // on a quiet connection (CloudFront waits 60s at most). The page ignores it.
+    const keepalive = setInterval(() => res.write('{"type":"keepalive"}\n'), 15_000);
     try {
       for await (const e of edit(service.newModel(), { id, json, request, history, docs: withBytes }, stop.signal)) {
         if (e.type !== "done" || !e.changed) {
@@ -210,6 +251,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     } catch (err) {
       write({ type: "error", message: explain(err)[1] });
     }
+    clearInterval(keepalive);
     res.end();
     return true;
   }
@@ -217,6 +259,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   // /api/processes/:id/demo-samples: made-up answers for the Run tab's Autofill button. Demo only;
   // the page's text in, answers out, nothing saved to the process.
   if (sub === "demo-samples" && method === "POST") {
+    builders();
     await opened();
     const json = String((await jsonBody(req)).json ?? "");
     try {
@@ -224,7 +267,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     } catch {
       throw new HttpError(400, "The JSON doesn't parse, so there's nothing to fill in");
     }
-    const store = new SampleStore(path.join(service.options.data, "demo-samples"));
+    const store = service.samples;
     const key = `${id}\n${json}`;
     let made = await store.get(id, json);
     const cached = !!made;
@@ -243,25 +286,54 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     return send(res, 200, { ...made, cached }), true;
   }
 
-  // /api/processes/:id/docs[/:name]
+  // /api/processes/:id/docs: the process's documents. Adding one takes three calls: "upload"
+  // says where to put the bytes (the API's own bytes route locally, a signed S3 link deployed),
+  // the browser puts them there, then "register" works out the file's record and keeps it.
   if (sub === "docs") {
     const { docs: list } = await opened();
+    const refused = (e: Error) => {
+      throw new HttpError(400, e.message);
+    };
     if (!a && method === "GET") return send(res, 200, list), true;
-    if (!a && method === "POST") {
-      const name = url.searchParams.get("name") ?? "";
-      const doc = await docs.save(id, name, await body(req));
+    if (a === "upload" && !b && method === "POST") {
+      builders();
+      const input = await jsonBody(req);
+      return send(res, 200, await docs.uploadLink(id, String(input.name ?? ""), String(input.type ?? ""), Number(input.size ?? 0)).catch(refused)), true;
+    }
+    if (a && b === "bytes" && method === "PUT") {
+      builders();
+      if (service.options.bucket) throw new HttpError(404, "Deployed, the bytes go straight to S3");
+      await docs.save(id, a, await body(req)).catch(refused);
+      return send(res, 200, { ok: true }), true;
+    }
+    if (a && b === "register" && method === "POST") {
+      builders();
+      const doc = await docs.describe(id, a).catch(refused);
       return send(res, 201, await catalog.putDoc(id, doc, by)), true;
     }
-    if (a && method === "GET") {
+    if (a && b === "link" && method === "GET") {
+      if (!list.some((d) => d.name === a)) throw new HttpError(404, `No document "${a}"`);
+      return send(res, 200, { url: await docs.downloadLink(id, a) }), true;
+    }
+    if (a && !b && method === "GET") {
+      if (!list.some((d) => d.name === a)) throw new HttpError(404, `No document "${a}"`);
+      if (service.options.bucket) {
+        res.statusCode = 302;
+        res.setHeader("Location", await docs.downloadLink(id, a));
+        res.end();
+        return true;
+      }
       const bytes = await docs.read(id, a).catch(() => {
         throw new HttpError(404, `No document "${a}"`);
       });
-      res.setHeader("Content-Type", DocStore.typeOf(a) ?? "application/octet-stream");
+      res.setHeader("Content-Type", typeOf(a) ?? "application/octet-stream");
+      if (url.searchParams.has("download")) res.setHeader("Content-Disposition", `attachment; filename="${a}"`);
       res.end(bytes);
       return true;
     }
-    if (a && method === "DELETE") {
-      await catalog.removeDoc(id, DocStore.clean(a));
+    if (a && !b && method === "DELETE") {
+      builders();
+      await catalog.removeDoc(id, a);
       await docs.remove(id, a);
       return send(res, 200, { ok: true }), true;
     }
@@ -270,6 +342,9 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
   throw new HttpError(404, "Not found");
 }
 
+// The local server: no sign-in, and everyone is the one local builder. BLOCKS_AUTH=fake, for the
+// browser checks, serves a config.json that makes the page sign in, and takes any token at its
+// word.
 export function api(): Plugin {
   let ready: Promise<Service> | undefined;
   return {
@@ -277,16 +352,20 @@ export function api(): Plugin {
     configureServer(server) {
       if (process.env.VITEST) return; // unit tests run without the API, and never reach AWS
       const options = optionsFrom(process.env, server.config.root);
+      const local: Who = { email: options.user, builder: true };
+      const fake = options.auth === "fake" ? fakeVerifier() : undefined;
       ready = start(options);
       ready.then(
         (s) => server.config.logger.info(`  blocks: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
         (e) => server.config.logger.error(`  blocks: couldn't start the catalog: ${explain(e)[1]}`),
       );
       server.middlewares.use((req, res, next) => {
+        if (fake && req.url === "/config.json") return send(res, 200, { region: options.region, userPoolId: "local_fake", clientId: "fake", fake: true });
         if (!req.url?.startsWith("/api/")) return next();
         (async () => {
           try {
-            const handled = await route(await ready!, req, res, (line) => server.config.logger.info(line, { timestamp: true }));
+            const who = fake ? await whoFrom(req, fake) : local;
+            const handled = await route(await ready!, req, res, (line) => server.config.logger.info(line, { timestamp: true }), who);
             if (!handled) next();
           } catch (e) {
             const [status, message] = explain(e);

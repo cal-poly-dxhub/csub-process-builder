@@ -7,6 +7,7 @@ import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import type Anthropic from "@anthropic-ai/sdk";
+import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { fieldsOf, optionsOf, readFields, type Values } from "../src/engine.ts";
 import { environment, factValues, holds } from "../src/formula.ts";
 import { costOf, type Model, type Usage } from "./agent.ts";
@@ -154,26 +155,53 @@ export async function makeSamples(model: Model, json: string, today: string, sig
   return { ...best!, cost: costOf(usage, model.price) };
 }
 
-// The made-up answers on disk, one file per page text: .data/demo-samples/<process id>/<hash>.json.
-export class SampleStore {
-  constructor(private dir: string) {}
+// The made-up answers, kept one file per page text: demo-samples/<process id>/<hash>.json, on
+// disk locally or in the documents bucket when deployed.
+export interface SampleStoreLike {
+  get(id: string, json: string): Promise<Made | undefined>;
+  save(id: string, json: string, made: Made): Promise<void>;
+}
 
-  private file(id: string, json: string) {
-    if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`Not a process id: "${id}"`);
-    return path.join(this.dir, id, `${crypto.createHash("sha256").update(json).digest("hex").slice(0, 32)}.json`);
-  }
+function fileOf(id: string, json: string): string {
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`Not a process id: "${id}"`);
+  return `${id}/${crypto.createHash("sha256").update(json).digest("hex").slice(0, 32)}.json`;
+}
+
+export class SampleStore implements SampleStoreLike {
+  constructor(private dir: string) {}
 
   async get(id: string, json: string): Promise<Made | undefined> {
     try {
-      return JSON.parse(await fs.readFile(this.file(id, json), "utf8")) as Made;
+      return JSON.parse(await fs.readFile(path.join(this.dir, fileOf(id, json)), "utf8")) as Made;
     } catch {
       return undefined;
     }
   }
 
   async save(id: string, json: string, made: Made): Promise<void> {
-    const file = this.file(id, json);
+    const file = path.join(this.dir, fileOf(id, json));
     await fs.mkdir(path.dirname(file), { recursive: true });
     await fs.writeFile(file, JSON.stringify(made, null, 2));
+  }
+}
+
+export class S3SampleStore implements SampleStoreLike {
+  constructor(
+    private s3: S3Client,
+    private bucket: string,
+    private prefix = "demo-samples/",
+  ) {}
+
+  async get(id: string, json: string): Promise<Made | undefined> {
+    try {
+      const out = await this.s3.send(new GetObjectCommand({ Bucket: this.bucket, Key: this.prefix + fileOf(id, json) }));
+      return JSON.parse(await out.Body!.transformToString()) as Made;
+    } catch {
+      return undefined;
+    }
+  }
+
+  async save(id: string, json: string, made: Made): Promise<void> {
+    await this.s3.send(new PutObjectCommand({ Bucket: this.bucket, Key: this.prefix + fileOf(id, json), Body: JSON.stringify(made), ContentType: "application/json" }));
   }
 }
