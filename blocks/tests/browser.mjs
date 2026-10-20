@@ -337,7 +337,14 @@ try {
   check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
   const latestBefore = (await page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.version)))[0];
   check("ai: before a request, a welcome and the default request, ready to send", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")).startsWith("Draft this process from its documents") && !(await page.$eval(".ai-send", (b) => b.disabled)));
-  await page.click(".ai-send");
+  // Send, and look in the same moment: the status stays on the version it started from.
+  const stateBefore = await state();
+  const during = await page.evaluate(() => {
+    document.querySelector(".ai-send").click();
+    const shown = [...document.querySelectorAll(".head-actions button")].filter((b) => !b.hidden && b.offsetParent !== null).length;
+    return [document.querySelector("#state").textContent, shown];
+  });
+  check("ai: while it works, the status stays put and the buttons wait", during[0] === stateBefore && during[1] === 0, `${during[0]} | ${during[1]} buttons`);
   await page.waitForSelector(".ai-outcome", { timeout: 15000 });
   await pause(800);
   const outcome = await page.textContent(".ai-outcome");

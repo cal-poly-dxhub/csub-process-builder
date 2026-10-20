@@ -122,7 +122,6 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .state.warn { color: var(--amber); }
 .state.info { color: var(--brand); }
 .state-sub { color: var(--faint); white-space: pre; }
-.state .spin { margin-right: 8px; }
 .notice { color: var(--red); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 
 /* Popovers: the process menu, History, the diagram's Key. */
