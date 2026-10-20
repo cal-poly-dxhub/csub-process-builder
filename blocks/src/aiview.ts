@@ -46,17 +46,15 @@ const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 102
 function describe(d: Doc): string {
   if (d.type !== "application/pdf") return "text";
   const n = fillable(d).length;
-  return n ? `PDF, ${n} fillable fields` : "PDF";
+  return n ? `PDF, ${n} fields` : "PDF";
 }
 
 // Small line icons, drawn inline.
 const ICONS = {
   send: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
   stop: '<svg viewBox="0 0 24 24" width="14" height="14"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>',
-  attach: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>',
-  file: '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
-  // Lucide's "workflow" (ISC license): two steps and the arrow between them.
-  mark: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="8" height="8" x="3" y="3" rx="2"/><path d="M7 11v4a2 2 0 0 0 2 2h4"/><rect width="8" height="8" x="13" y="13" rx="2"/></svg>',
+  file: '<svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
   x: '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>',
 };
 function icon(name: keyof typeof ICONS): HTMLElement {
@@ -72,14 +70,16 @@ const SUGGESTIONS = [
   { label: "Fix the problems", text: "Fix the problems the checker lists, changing as little as you can." },
 ];
 
-// The left side of Build: the Process Assistant. The conversation above, what to ask and the
-// process's documents below. Each request starts fresh, so the conversation is the latest one.
+// The left side of Build: the Process Assistant, laid out like Claude. Before the first request, a
+// title with the box to ask in under it and a few ways to start; after, the conversation with the
+// box under it. The process's documents along the bottom, with room for full names. Each request
+// starts fresh, so the conversation is the latest one.
 export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
   const asked = s.running || s.log.length > 0 || !!s.result || !!s.trouble;
-  const request = el("textarea", { id: "ai-request", rows: 2, placeholder: "Ask for a change to this process", disabled: s.running, "aria-label": "Ask the Process Assistant" }, s.draft);
+  const request = el("textarea", { id: "ai-request", rows: 1, placeholder: asked ? "Ask for another change" : "Ask for a change to this process", disabled: s.running, "aria-label": "Ask the Process Assistant" }, s.draft);
   const send = s.running
-    ? el("button", { type: "button", class: "ai-send stop", title: "Stop", "aria-label": "Stop", onclick: on.stop }, icon("stop"))
-    : el("button", { type: "button", class: "ai-send", title: "Send", "aria-label": "Send", disabled: !s.draft.trim(), onclick: () => on.run(request.value) }, icon("send"));
+    ? el("button", { type: "button", class: "ai-send stop", title: "Stop. Its edits so far stay.", "aria-label": "Stop", onclick: on.stop }, icon("stop"))
+    : el("button", { type: "button", class: "ai-send", title: "Send (Enter)", "aria-label": "Send", disabled: !s.draft.trim(), onclick: () => on.run(request.value) }, icon("send"));
   request.addEventListener("input", () => {
     on.edit(request.value);
     if (!s.running) (send as HTMLButtonElement).disabled = !request.value.trim();
@@ -102,15 +102,42 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
     },
   });
 
-  const thread = el("div", { class: "ai-thread" });
+  const documents = el(
+    "section",
+    { class: "ai-docs" },
+    el(
+      "div",
+      { class: "ai-docs-head" },
+      el("h3", {}, "Documents", s.docs.length ? el("span", { class: "count" }, ` ${s.docs.length}`) : null),
+      el("label", { class: "ai-add", title: "Add documents: PDF, text or markdown" }, icon("plus"), "Add", picker),
+    ),
+    s.docs.length
+      ? el(
+          "ul",
+          { class: "docs" },
+          s.docs.map((d) =>
+            el(
+              "li",
+              { class: "doc-row" },
+              icon("file"),
+              el("a", { href: on.docUrl(d), target: "_blank", rel: "noopener", class: "doc-name", title: d.name }, d.name),
+              el("span", { class: "doc-meta" }, ` ${describe(d)}, ${size(d.size)}`),
+              el("button", { type: "button", class: "doc-remove", disabled: s.running, title: `Remove ${d.name}`, "aria-label": `Remove ${d.name}`, onclick: () => on.remove(d.name) }, icon("x")),
+            ),
+          ),
+        )
+      : el("p", { class: "ai-docs-empty" }, "Add the forms and documents this process comes from: PDF, text or markdown."),
+  );
+  const box = el("div", { class: "ai-box" }, request, el("div", { class: "ai-box-row" }, send));
+
   if (!asked) {
-    thread.append(
+    root.replaceChildren(
       el(
         "div",
-        { class: "ai-welcome" },
-        el("span", { class: "ai-avatar" }, icon("mark")),
+        { class: "ai-home ai-welcome" },
         el("h2", {}, "Process Assistant"),
         el("p", {}, "I can help synthesize information into helpful, repeatable processes."),
+        box,
         el(
           "div",
           { class: "ai-suggestions" },
@@ -127,47 +154,12 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
           ),
         ),
       ),
+      documents,
     );
-  } else {
-    thread.append(el("div", { class: "ai-msg you-said" }, el("p", {}, s.request)), results(s));
+    return;
   }
-
-  const composer = el(
-    "div",
-    { class: "ai-composer" },
-    el(
-      "div",
-      { class: "ai-docs" },
-      el("span", { class: "ai-docs-label" }, s.docs.length ? "Documents" : "No documents yet"),
-      el(
-        "ul",
-        { class: "docs" },
-        s.docs.map((d) =>
-          el(
-            "li",
-            { class: "doc-chip", title: `${d.name}: ${describe(d)}, ${size(d.size)}` },
-            icon("file"),
-            el("a", { href: on.docUrl(d), target: "_blank", rel: "noopener" }, d.name),
-            el("span", { class: "doc-meta" }, ` ${describe(d)}, ${size(d.size)}`),
-            el("button", { type: "button", class: "doc-remove", disabled: s.running, title: `Remove ${d.name}`, "aria-label": `Remove ${d.name}`, onclick: () => on.remove(d.name) }, icon("x")),
-          ),
-        ),
-      ),
-    ),
-    el(
-      "div",
-      { class: "ai-box" },
-      request,
-      el(
-        "div",
-        { class: "ai-box-row" },
-        el("label", { class: "ai-attach", title: "Add documents: PDF, text or markdown" }, icon("attach"), "Add documents", picker),
-        el("span", { class: "ai-hint" }, s.running ? "Working. Stop keeps its edits so far." : "Enter to send, Shift+Enter for a new line"),
-        send,
-      ),
-    ),
-  );
-  root.replaceChildren(thread, composer);
+  const thread = el("div", { class: "ai-thread" }, el("div", { class: "you-said" }, el("p", {}, s.request)), results(s));
+  root.replaceChildren(thread, el("div", { class: "ai-composer" }, box), documents);
   thread.scrollTop = thread.scrollHeight;
 }
 
@@ -217,8 +209,7 @@ function results(s: AiState): HTMLElement {
   const cost = s.cost !== undefined ? `, about $${s.cost.toFixed(2)}` : "";
   return el(
     "div",
-    { class: "ai-msg ai-said" },
-    el("span", { class: "ai-avatar", title: "Process Assistant" }, icon("mark")),
+    { class: "ai-reply" },
     el(
       "div",
       { class: "ai-results" },

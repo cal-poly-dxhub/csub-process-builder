@@ -619,7 +619,7 @@ function showState() {
   else if (edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["history", "discard", "save"]];
   else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["history", "latest", "restore"]];
   else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", ["history"]];
-  else [text, tone, shown] = [`Version ${n}, not published`, "draft", ["history", "publish"]];
+  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["history", "publish"]];
   if (!busy && live && live !== n) sub = `Staff see version ${live}`;
   stateLabel.className = `state ${tone}`;
   stateLabel.replaceChildren(...(busy ? [el("span", { class: "spin" })] : []), text, ...(sub ? [el("span", { class: "state-sub" }, `, ${sub.toLowerCase()}`)] : []));

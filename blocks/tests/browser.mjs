@@ -326,7 +326,7 @@ try {
   await page.click('.left-tab[data-left="ai"]');
   await pause(200);
   const docLines = () => page.$$eval(".docs li", (n) => n.map((x) => x.textContent));
-  check("ai: the process's documents, with their fields", (await docLines()).length === 1 && (await docLines())[0].startsWith("hospitality-request.pdf PDF, 5 fillable fields"), (await docLines()).join(" | "));
+  check("ai: the process's documents, with their fields", (await docLines()).length === 1 && (await docLines())[0].startsWith("hospitality-request.pdf PDF, 5 fields"), (await docLines()).join(" | "));
   check("ai: the editor is hidden", await page.$eval("#editor", (e) => getComputedStyle(e).display === "none"));
   const shown = async (sel) => page.$eval(sel, (e) => getComputedStyle(e).display !== "none");
   check("ai: the right side keeps its tab", (await shown("#diagram")) && !(await shown("#run")) && !(await shown("#back")));
@@ -359,6 +359,7 @@ try {
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
   check("ai: nothing unsaved after", !(await state()).startsWith("Unsaved"), await state());
+  await page.screenshot({ path: path.join(OUT, "8-ai-reply.png") });
   await page.click('.docs li:has-text("notes.md") button');
   await pause(500);
   check("ai: removing a document", (await docLines()).length === 1);
