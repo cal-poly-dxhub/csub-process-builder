@@ -1,53 +1,82 @@
-# Blocks
+# The app
 
-The building blocks every process is made of. `process.schema.json` defines the format.
+The page (TypeScript and Vite) and the server it talks to, one package. Locally `npm run dev` runs
+both; deployed, the page is on S3 behind CloudFront and the server is `server/lambda.ts` on Lambda,
+the same routes either way. A process is JSON made of blocks: `process.schema.json` defines it.
 
 ```bash
 npm install
 aws sso login --profile csub-admin   # the catalog and the AI are in AWS (csub-admin, us-west-2)
-npm run setup      # once: creates the catalog table if it isn't there
-npm run dev        # the page at http://localhost:5173: Build (the AI left; Diagram and Run right) and Processes
+npm run setup      # once: creates the development catalog table if it isn't there
+npm run dev        # http://localhost:5173: Processes (the home) and Build (the AI left; Diagram and Run right)
                    # add ?json to the address for the developer view: the JSON editor and the run's details
 ADMIN_ASSISTANT_OFFLINE=1 npm run dev         # no AWS: the catalog is a local file
-ADMIN_ASSISTANT_FAKE_MODEL=1 npm run dev      # the AI tab uses a scripted fake, not Bedrock
-npm test           # checker, model and layout
+ADMIN_ASSISTANT_FAKE_MODEL=1 npm run dev      # the AI uses a scripted fake, not Bedrock
+ADMIN_ASSISTANT_AUTH=fake npm run dev         # a pretend sign-in, to try the sign-in screens
+npm test           # checker, engine, layout, catalog, API
 ADMIN_ASSISTANT_TEST_DYNAMO=1 npm test        # also the catalog checks on a throwaway DynamoDB table
 npm run typecheck
-npm run browser    # the demo in headless Chromium, see tests/browser.mjs
+npm run browser    # the page in headless Chromium, offline, see tests/browser.mjs
 npm run eval                                                            # the baseline eval, below
 npm run eval -- --model us.anthropic.claude-opus-5 --thinking on         # the same, another model
 npm run eval -- --compare                                               # every eval run, side by side
 ```
 
+The page, `src/`:
+
 | File | |
 |---|---|
-| `src/read.ts` | Reads the JSON, keeping where each block sits in the text |
-| `src/check.ts` | Lists every problem: the schema per block type, then the rules below |
-| `src/formula.ts` | Formulas: the answers and facts they can use, checking and running them |
-| `src/model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
-| `src/layout.ts` | Sizes boxes and labels to their text, then ELK places them |
-| `src/render.ts` | Draws the result as SVG |
-| `src/engine.ts` | Runs a process from its notebook (below) |
-| `src/runview.ts` | A run, one step at a time: what's new since the last answer, the next thing to answer, the answers so far (each with Change). The Run tab and the Processes screen both use it |
-| `src/inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
-| `src/library.ts` | The Processes screen: the published processes, a search, and going through one |
-| `src/demo.ts` | Demo only: the Run tab's small Autofill button. Hand-written answers for the two made-up examples; the rest come from `server/samples.ts`. Not in any process's JSON |
-| `server/samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text in `.data/demo-samples/` |
-| `src/details.ts` | Run details under the editor (`?json`): facts, answers now, the notebook |
-| `src/files.ts` | The source files: checks them, fills PDFs in the browser |
-| `src/main.ts` | The page: the Build screen, and switching to Processes |
-| `src/api.ts` | The page's calls to the local server |
-| `server/api.ts` | The local server's API, inside `npm run dev`: the catalog and each process's documents |
-| `server/catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
-| `server/docs.ts` | Each process's document files, kept together in `.data/docs/<process id>/` (not in git) |
-| `server/agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
-| `server/prompt.ts` | The instructions it works from, with the schema |
-| `server/model.ts` | Claude on Bedrock, or the scripted fake |
-| `src/aiview.ts` | The AI, the Build screen's left side |
-| `examples/` | Student hire and hospitality, made up; seeded, published, into an empty catalog |
-| `examples/files/` | Their made-up PDFs, drawn by `scripts/make-forms.mjs` |
-| `examples/sources/` | Made-up documents the eval drafts student hire from |
+| `main.ts` | The page: the Build screen, and switching screens |
+| `read.ts` | Reads the JSON, keeping where each block sits in the text |
+| `check.ts` | Lists every problem: the schema per block type, then the rules below |
+| `formula.ts` | Formulas: the answers and facts they can use, checking and running them |
+| `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF |
+| `types.ts` | The block format as TypeScript, kept in step with `process.schema.json` |
+| `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
+| `layout.ts` | Sizes boxes and labels to their text, then ELK places them |
+| `render.ts` | Draws the result as SVG |
+| `inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
+| `engine.ts` | Runs a process from its notebook (below) |
+| `runview.ts` | A run, one step at a time: what's new since the last answer, the next thing to answer, the answers so far (each with Change). The Run tab and the Processes screen both use it |
+| `files.ts` | Fills PDFs in the browser |
+| `aiview.ts` | The Process Assistant, the Build screen's left side |
+| `library.ts` | The Processes screen: the published processes, a search, and going through one |
+| `people.ts` | Settings, for builders: People, who can sign in, and inviting someone |
+| `auth.ts`, `gate.ts` | Sign-in: the page talks to Cognito itself (SRP), and the sign-in, new-password and forgot-password screens |
+| `api.ts` | The page's calls to the server, with the sign-in token |
+| `demo.ts` | Demo only: the Run tab's small Autofill button. Hand-written answers for the two made-up examples; the rest come from `server/samples.ts`. Not in any process's JSON |
+| `details.ts` | Run details under the editor (`?json`): facts, answers now, the notebook |
+| `ui.ts`, `style.css` | A small helper for building HTML, and the styles |
+
+The server, `server/`:
+
+| File | |
+|---|---|
+| `api.ts` | The API, the same routes inside `npm run dev` and on Lambda: the catalog, each process's documents, publishing, people, the AI |
+| `lambda.ts` | The server on Lambda: a plain Node HTTP server the Lambda Web Adapter forwards each request to, streaming the response back |
+| `service.ts` | What the server runs on, from its settings: the catalog, the documents, the sign-in, and how to reach AWS |
+| `auth.ts` | Who's calling: checks the Cognito ID token on each request, and whether they're a builder |
+| `people.ts` | Inviting people and making them builders, in Cognito |
+| `catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
+| `docs.ts` | Each process's document files: the S3 bucket deployed, `.data/docs/<process id>/` locally (not in git) |
+| `agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
+| `prompt.ts` | The instructions it works from, with the schema |
+| `model.ts` | Claude on Bedrock, or the scripted fake |
+| `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text |
+
+Everything else:
+
+| File | |
+|---|---|
+| `scripts/setup.ts` | Creates the development catalog table if it isn't there |
+| `scripts/build-lambda.mjs` | Bundles the server for Lambda into `lambda-dist/`; `infra/` ships that folder |
+| `scripts/invite.ts` | Gives someone a sign-in to the deployed app from your own AWS login: the first builder |
+| `scripts/copy-catalog.ts` | Copies a catalog to another table, and its document files into the documents bucket |
 | `scripts/eval.ts` | The baseline eval |
+| `scripts/make-forms.mjs` | Draws the examples' made-up PDFs |
+| `scripts/extract-how-to.mjs` | Turns the NSME Grant How-To page into one documents folder per process |
+| `examples/` | Student hire and hospitality, made up; seeded, published, into an empty catalog. `files/` holds their PDFs, `sources/` the documents the eval drafts student hire from |
+| `tests/` | Unit tests (`npm test`) and the browser checks (`tests/browser.mjs`) |
 
 **How a run works.** The notebook is the record of a run: one line per answer, in order. The
 engine replays it from the start every time, so Back drops the last line and an edit to the JSON
@@ -83,20 +112,20 @@ written in it, so the checker enforces them:
 - Every formula parses, uses only answers and facts that exist, with the right types, and comes
   out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact
 
-**The catalog.** One DynamoDB table, `admin-assistant-catalog`, with everything filed under its
-process id (docs/platform.drawio, page 7):
+**The catalog.** One DynamoDB table (`admin-assistant` deployed, `admin-assistant-catalog` for
+local work), with everything filed under its process id (`docs/platform.drawio`, page 7):
 
 | id | row | |
 |---|---|---|
 | student-hire | `process` | The list entry: title, owner, newest version, and the published one |
 | student-hire | `v#000012` | A version: the JSON, a note on what saved it, its documents' names and fingerprints, who saved it |
-| student-hire | `doc#form-105.pdf` | A document's record: size, fingerprint, PDF fields. The file is in `.data/docs/` (S3 later) |
+| student-hire | `doc#form-105.pdf` | A document's record: size, fingerprint, PDF fields. The file is in the documents bucket, or `.data/docs/` locally |
 
 Opening a process is one query. The `processes` index holds only the `process` rows, so the list
 is one query too. Versions never change: Save makes a new one, and going back is opening an old one
 and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
-lists those. Until there's a sign-in, who saved or published is `ADMIN_ASSISTANT_USER` (default "Local
-user").
+lists those. Who saved or published is the signed-in person's email; locally, with no sign-in, it's
+`ADMIN_ASSISTANT_USER` (default "Local user").
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the
