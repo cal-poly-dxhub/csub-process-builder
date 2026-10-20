@@ -594,7 +594,23 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 
 /* The Process Assistant, left, laid out like Claude: a title and the box to ask in before the first
    request; then the conversation, with the box under it; the documents in a card under the box. */
-.ai-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.ai-panel { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+/* A file dragged over the assistant's side: where it will go, over everything else. */
+.ai-panel.dropping::after {
+  content: "Drop to add to this process's documents";
+  position: absolute;
+  inset: 10px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--brand);
+  border-radius: 16px;
+  background: rgba(238, 242, 250, 0.94);
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
 .icon { display: inline-flex; line-height: 0; }
 
 .ai-home { flex: 1; overflow: auto; display: flex; flex-direction: column; justify-content: center; padding: 24px 24px 48px; }

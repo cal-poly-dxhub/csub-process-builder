@@ -347,6 +347,21 @@ try {
   await page.setInputFiles('.ai-panel input[type="file"]', notes);
   await pause(600);
   check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
+  // Dropping files on the assistant's side adds them too; other kinds are named and left out.
+  const dropped = await page.evaluateHandle(() => {
+    const d = new DataTransfer();
+    d.items.add(new File(["# Dropped"], "dropped.md", { type: "text/markdown" }));
+    d.items.add(new File(["x"], "letter.docx", { type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }));
+    return d;
+  });
+  await page.dispatchEvent(".ai-docs", "dragenter", { dataTransfer: dropped });
+  await page.dispatchEvent(".ai-docs", "dragover", { dataTransfer: dropped });
+  check("ai: a file dragged over the assistant says where it goes", await page.$eval("#ai", (e) => e.classList.contains("dropping") && getComputedStyle(e, "::after").content.includes("Drop to add")));
+  await page.dispatchEvent(".ai-docs", "drop", { dataTransfer: dropped });
+  await pause(800);
+  check("ai: dropping adds the documents, and names what it can't keep", (await docLines()).some((l) => l.startsWith("dropped.md text")) && (await page.textContent("#notice")) === "Only PDF, text and markdown files. Not added: letter.docx" && !(await page.$eval("#ai", (e) => e.classList.contains("dropping"))), `${(await docLines()).join(" | ")} | ${await page.textContent("#notice")}`);
+  await page.click('.docs li:has-text("dropped.md") .doc-remove');
+  await pause(500);
   const latestBefore = (await page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.version)))[0];
   check("ai: before a request, an empty box and the ways to start", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")) === "" && (await page.$eval(".ai-send", (b) => b.disabled)) && (await page.$$eval(".ai-suggestion", (n) => n.map((x) => x.textContent))).join() === "Draft it from the documents,Make the help text plainer,Fix the problems");
   await page.click('.ai-suggestion:text-is("Draft it from the documents")');

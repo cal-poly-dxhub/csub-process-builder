@@ -11,7 +11,7 @@ import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { modify } from "jsonc-parser";
-import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
+import { acceptDrops, clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
 import { authFor, loadConfig, type Auth } from "./auth.ts";
 import { check, type Problem } from "./check.ts";
@@ -484,16 +484,7 @@ document.querySelectorAll(".left-tab").forEach((b) => b.addEventListener("click"
 
 function drawAi() {
   renderAi(aiBox, { ...ai, title: loaded?.title ?? "", docs }, {
-    upload: async (files) => {
-      try {
-        for (const f of files) await api.upload(processId, f);
-      } catch (e) {
-        fail(e);
-      }
-      docs = await api.docs(processId);
-      drawAi();
-      update();
-    },
+    upload: addDocs,
     remove: async (name) => {
       await api.removeDoc(processId, name).catch(fail);
       docs = await api.docs(processId);
@@ -509,6 +500,33 @@ function drawAi() {
     },
     stop: () => aiStop?.abort(),
     download: (d) => api.docBytes(processId, d).then((bytes) => saveAs(d.name, bytes, d.type)).catch(fail),
+  });
+}
+
+// Documents, from Add or dropped on the assistant's side: PDFs, text and markdown, the kinds the
+// server keeps. Anything else is named and left out.
+async function addDocs(files: File[]) {
+  const kept = files.filter((f) => /\.(pdf|txt|md)$/i.test(f.name));
+  const left = files.filter((f) => !kept.includes(f)).map((f) => f.name);
+  try {
+    for (const f of kept) await api.upload(processId, f);
+    if (left.length) fail(new Error(`Only PDF, text and markdown files. Not added: ${left.join(", ")}`));
+  } catch (e) {
+    fail(e);
+  }
+  docs = await api.docs(processId);
+  drawAi();
+  update();
+}
+acceptDrops(aiBox, () => !!loaded && !turn()?.running, addDocs);
+
+// A file dropped anywhere else would make the browser open it in place of the page, and the unsaved
+// work with it. A form's own file field still takes one.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (e) => {
+    if (!e.dataTransfer?.types.includes("Files") || e.defaultPrevented || (e.target as Element).closest?.("input[type=file]")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
   });
 }
 

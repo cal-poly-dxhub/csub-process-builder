@@ -149,7 +149,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
             ),
           ),
         )
-      : el("p", { class: "ai-docs-empty" }, "Add the forms and documents this process comes from: PDF, text or markdown."),
+      : el("p", { class: "ai-docs-empty" }, "Drop the forms and documents this process comes from here, or click Add: PDF, text or markdown."),
   );
   const fresh = asked
     ? el("button", { type: "button", class: "ai-new", disabled: running, title: "Start over: the assistant forgets this conversation", onclick: on.reset }, icon("pencil"), "New conversation")
@@ -191,6 +191,38 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
   );
   root.replaceChildren(thread, el("div", { class: "ai-composer" }, box, documents));
   thread.scrollTop = thread.scrollHeight;
+}
+
+// Files dropped anywhere on the assistant's side go to the process's documents, the way Claude
+// takes files dropped on a conversation. Set up once on the panel; accept() says whether it's
+// taking them right now (not while the assistant works).
+export function acceptDrops(root: HTMLElement, accept: () => boolean, add: (files: File[]) => void): void {
+  let depth = 0; // dragenter and dragleave fire for every element the drag crosses
+  const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  const done = () => {
+    depth = 0;
+    root.classList.remove("dropping");
+  };
+  root.addEventListener("dragenter", (e) => {
+    if (!carriesFiles(e) || !accept()) return;
+    depth++;
+    root.classList.add("dropping");
+  });
+  root.addEventListener("dragover", (e) => {
+    if (!carriesFiles(e) || !accept()) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+  });
+  root.addEventListener("dragleave", (e) => {
+    if (carriesFiles(e) && --depth <= 0) done();
+  });
+  root.addEventListener("drop", (e) => {
+    if (!carriesFiles(e)) return;
+    done();
+    if (!accept()) return;
+    e.preventDefault();
+    add([...e.dataTransfer!.files]);
+  });
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
