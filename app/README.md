@@ -62,7 +62,7 @@ The server, `server/`:
 | `agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
 | `prompt.ts` | The instructions it works from, with the schema |
 | `model.ts` | Claude on Bedrock, or the scripted fake |
-| `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text |
+| `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, kept per form (`src/formkey.ts`): rewording doesn't make a new set |
 
 Everything else:
 

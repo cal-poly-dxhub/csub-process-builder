@@ -10,6 +10,7 @@ import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
 import { fakeVerifier, Unauthorized, whoFrom, type Who } from "./auth.ts";
 import { sourcesOf, type Version } from "./catalog.ts";
+import { formKey } from "../src/formkey.ts";
 import { typeOf } from "./docs.ts";
 import { fakeSamples, makeSamples, type Made } from "./samples.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
@@ -307,7 +308,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       throw new HttpError(400, "The JSON doesn't parse, so there's nothing to fill in");
     }
     const store = service.samples;
-    const key = `${id}\n${json}`;
+    const key = `${id}\n${formKey(json)}`; // one call at a time per form
     let made = await store.get(id, json);
     const cached = !!made;
     if (!made) {

@@ -4,6 +4,7 @@
 
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { api } from "./api.ts";
+import { formOf } from "./formkey.ts";
 
 export type Sample = string | (() => Promise<File>);
 
@@ -63,7 +64,8 @@ export function ownSamples(processId: string, process: unknown): Record<string, 
 }
 
 // The Autofill button's answers for a page: hand-written for the two examples; for any other page
-// with a form, made up by a model on the server, once per page text. Undefined when there's no form.
+// with a form, made up by a model on the server, once per form (src/formkey.ts): rewording
+// doesn't ask again. Undefined when there's no form.
 const madeUp = new Map<string, Promise<Record<string, Sample>>>();
 export function samplesGetter(processId: string, json: string): (() => Promise<Record<string, Sample>>) | undefined {
   let value: { blocks?: { type?: unknown }[] } | undefined;
@@ -76,7 +78,7 @@ export function samplesGetter(processId: string, json: string): (() => Promise<R
   const own = ownSamples(processId, value);
   if (own) return async () => own;
   return () => {
-    const key = `${processId}\n${json}`;
+    const key = `${processId}\n${formOf(value)}`;
     if (!madeUp.has(key)) {
       const job = api.demoSamples(processId, json).then((r) => r.samples);
       madeUp.set(key, job);
