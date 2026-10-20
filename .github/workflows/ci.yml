@@ -1,0 +1,82 @@
+name: CI
+
+# What a merge has to clear, on the Node the Lambda runs. None of it reaches AWS: the browser
+# checks run offline with a scripted model, and synth only builds the app and writes a template.
+on:
+  pull_request:
+  push:
+    branches: [main, dev]
+
+# A branch that gets two pushes a minute apart only needs the second one checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only: nothing here comments, tags, or deploys.
+permissions:
+  contents: read
+
+jobs:
+  app:
+    name: app tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          # The Lambda's runtime (infra/lib/admin-assistant-stack.ts).
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+
+      # `npm ci` installs exactly the lockfile, so CI can't pass on a tree that wouldn't deploy.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit tests
+        run: npm test
+
+      # The browser checks drive the page in Chromium's headless shell, which tests/browser.mjs
+      # finds in Playwright's cache.
+      - name: Install Chromium
+        run: npx playwright-core install --with-deps --only-shell chromium
+
+      - name: Browser checks
+        run: npm run browser
+
+  infra:
+    name: infra synth
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: |
+            app/package-lock.json
+            infra/package-lock.json
+
+      # Both, because synth builds the page and the Lambda from app/ first (infra/cdk.json).
+      - name: Install dependencies
+        run: |
+          npm ci --prefix app
+          npm ci --prefix infra
+
+      - name: Typecheck
+        working-directory: infra
+        run: npx tsc --noEmit -p .
+
+      - name: Synth
+        working-directory: infra
+        run: npx cdk synth --quiet
