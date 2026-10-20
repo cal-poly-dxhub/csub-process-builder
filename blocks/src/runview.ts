@@ -223,7 +223,7 @@ function fieldsForm(at: Extract<At, { kind: "fields" }>, on: Handlers): HTMLElem
 function autofill(form: HTMLFormElement, fields: FieldSpec[], on: Handlers, files: Map<string, FileRef>): HTMLElement | null {
   const get = on.samples;
   if (!get || !fields.length) return null;
-  const button = el("button", { type: "button", class: "demo-fill", title: "Demo only: fill in sample answers" }, "Autofill (demo)");
+  const button = el("button", { type: "button", class: "demo-fill", title: "For trying it out: fills in made-up answers. Builders only." }, "Autofill (dev mode only)");
   button.addEventListener("click", async () => {
     button.disabled = true;
     button.textContent = "Filling...";
@@ -241,7 +241,7 @@ function autofill(form: HTMLFormElement, fields: FieldSpec[], on: Handlers, file
           files.set(f.name, on.upload(file));
         } else if (typeof sample === "string") box.value = sample;
       }
-      button.textContent = "Autofill (demo)";
+      button.textContent = "Autofill (dev mode only)";
     } catch (e) {
       button.textContent = "Autofill failed";
       button.title = (e as Error).message;

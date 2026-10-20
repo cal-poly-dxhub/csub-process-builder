@@ -192,7 +192,7 @@ try {
   const required = await page.$$eval(".now .msg", (n) => n.map((x) => x.textContent));
   check("run: empty fields are refused", required.length === 2 && required.every((m) => m === "Required"), required.join(" | "));
   check("run: a refused answer adds no line", (await lines()).length === 1);
-  check("run: the made-up examples get a small Autofill button", (await page.textContent(".now .demo-fill")) === "Autofill (demo)");
+  check("run: the made-up examples get a small Autofill button", (await page.textContent(".now .demo-fill")) === "Autofill (dev mode only)");
   await page.selectOption("#f-funding", "state");
   await page.selectOption("#f-items", "food");
   await page.click(".now button.primary");
@@ -336,7 +336,9 @@ try {
   await pause(600);
   check("ai: uploading adds a document", (await docLines()).some((l) => l.startsWith("notes.md text")), (await docLines()).join(" | "));
   const latestBefore = (await page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.version)))[0];
-  check("ai: before a request, a welcome and the default request, ready to send", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")).startsWith("Draft this process from its documents") && !(await page.$eval(".ai-send", (b) => b.disabled)));
+  check("ai: before a request, an empty box and the ways to start", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")) === "" && (await page.$eval(".ai-send", (b) => b.disabled)) && (await page.$$eval(".ai-suggestion", (n) => n.map((x) => x.textContent))).join() === "Draft it from the documents,Make the help text plainer,Fix the problems");
+  await page.click('.ai-suggestion:text-is("Draft it from the documents")');
+  check("ai: a way to start fills the box, ready to send", (await page.inputValue("#ai-request")) === "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful." && !(await page.$eval(".ai-send", (b) => b.disabled)));
   // Send, and look in the same moment: the status stays on the version it started from.
   const stateBefore = await state();
   const during = await page.evaluate(() => {
@@ -373,7 +375,7 @@ try {
   check("ai: removing a document", (await docLines()).length === 1);
   await pick("student-hire");
   await pause(800);
-  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-welcome h2")) === "Process Assistant" && (await page.textContent(".ai-welcome p")) === "I can help synthesize information into helpful, repeatable processes." && (await page.inputValue("#ai-request")).startsWith("Draft this process"));
+  check("ai: a new process starts the AI fresh", (await page.$$eval(".ai-log li", (n) => n.length)) === 0 && (await page.textContent(".ai-welcome h2")) === "Process Assistant" && (await page.textContent(".ai-welcome p")) === "I can help synthesize information into helpful, repeatable processes." && (await page.inputValue("#ai-request")) === "");
   await page.screenshot({ path: path.join(OUT, "8-ai.png") });
   await page.click('.left-tab[data-left="json"]');
 

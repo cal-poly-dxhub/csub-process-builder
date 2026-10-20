@@ -38,7 +38,7 @@ export interface AiHandlers {
   docUrl(doc: Doc): string;
 }
 
-// The request box starts with this; the server uses it too when the box is left empty.
+// The first way to start (SUGGESTIONS); the server uses it too when a request comes in empty.
 export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
@@ -63,7 +63,8 @@ function icon(name: keyof typeof ICONS): HTMLElement {
   return span;
 }
 
-// Ready-made requests, before the first one. They fill the box; nothing runs until you send.
+// The ways to start, under the empty box before the first request. Each fills the box, to send as is
+// or change first; nothing runs until you send. The first is the request the server falls back on.
 const SUGGESTIONS = [
   { label: "Draft it from the documents", text: DEFAULT_REQUEST },
   { label: "Make the help text plainer", text: "Make the help text shorter and plainer, without losing anything a person needs to fill it in." },

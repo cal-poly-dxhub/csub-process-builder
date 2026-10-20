@@ -444,7 +444,7 @@ document.querySelectorAll(".tab[data-tab]").forEach((b) => b.addEventListener("c
 
 let left = jsonMode && store.get("left") !== "ai" ? "json" : "ai"; // ?json opens on the JSON
 const aiBox = $<HTMLElement>("#ai");
-const freshAi = (): AiState => ({ title: "", docs: [], request: "", draft: DEFAULT_REQUEST, running: false, log: [], summary: "", open: { questions: false, steps: false } });
+const freshAi = (): AiState => ({ title: "", docs: [], request: "", draft: "", running: false, log: [], summary: "", open: { questions: false, steps: false } });
 let ai: AiState = freshAi();
 let aiStop: AbortController | null = null;
 
