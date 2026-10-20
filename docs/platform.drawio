@@ -830,7 +830,7 @@
           <mxGeometry height="40" width="400" x="40" y="16" as="geometry" />
         </mxCell>
         <mxCell id="ov-g-auth" parent="1" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=none;strokeColor=#D6B656;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=12;spacingTop=4;fontSize=15;fontStyle=1;fontColor=#D6B656;" value="Auth" vertex="1">
-          <mxGeometry height="158" width="140" x="40" y="71" as="geometry" />
+          <mxGeometry height="158" width="140" x="40" y="120" as="geometry" />
         </mxCell>
         <mxCell id="ov-g-front" parent="1" style="rounded=0;whiteSpace=wrap;html=1;dashed=1;dashPattern=8 8;fillColor=none;strokeColor=#6C8EBF;strokeWidth=2;verticalAlign=top;align=left;spacingLeft=12;spacingTop=4;fontSize=15;fontStyle=1;fontColor=#6C8EBF;" value="Frontend" vertex="1">
           <mxGeometry height="319" width="140" x="270" y="120" as="geometry" />
@@ -842,7 +842,7 @@
           <mxGeometry height="158" width="370" x="530" y="486" as="geometry" />
         </mxCell>
         <mxCell id="ov-cognito" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;dashed=0;html=1;fontSize=13;fontStyle=0;aspect=fixed;align=center;verticalLabelPosition=top;verticalAlign=bottom;strokeColor=#ffffff;fillColor=#DD344C;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cognito;" value="Cognito" vertex="1">
-          <mxGeometry height="78" width="78" x="71" y="131" as="geometry" />
+          <mxGeometry height="78" width="78" x="71" y="180" as="geometry" />
         </mxCell>
         <mxCell id="ov-site" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;dashed=0;html=1;fontSize=13;fontStyle=0;aspect=fixed;align=center;verticalLabelPosition=top;verticalAlign=bottom;gradientColor=none;fillColor=#7AA116;strokeColor=none;pointerEvents=1;shape=mxgraph.aws4.bucket;" value="Site bucket" vertex="1">
           <mxGeometry height="78" width="78" x="301" y="190" as="geometry" />
@@ -851,7 +851,7 @@
           <mxGeometry height="78" width="78" x="561" y="190" as="geometry" />
         </mxCell>
         <mxCell id="ov-users" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;dashed=0;html=1;fontSize=13;fontStyle=0;aspect=fixed;align=center;verticalLabelPosition=bottom;verticalAlign=top;gradientColor=none;fillColor=#232F3D;strokeColor=none;pointerEvents=1;shape=mxgraph.aws4.users;" value="Builders and staff" vertex="1">
-          <mxGeometry height="78" width="78" x="71" y="331" as="geometry" />
+          <mxGeometry height="78" width="78" x="30" y="380" as="geometry" />
         </mxCell>
         <mxCell id="ov-cf" parent="1" style="sketch=0;outlineConnect=0;fontColor=#232F3E;dashed=0;html=1;fontSize=13;fontStyle=0;aspect=fixed;align=center;verticalLabelPosition=bottom;verticalAlign=top;strokeColor=#ffffff;fillColor=#8C4FFF;shape=mxgraph.aws4.resourceIcon;resIcon=mxgraph.aws4.cloudfront;" value="CloudFront" vertex="1">
           <mxGeometry height="78" width="78" x="301" y="331" as="geometry" />
@@ -898,7 +898,8 @@
         <mxCell id="ov-e-files" edge="1" parent="1" source="ov-users" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;strokeColor=#232F3E;strokeWidth=1.5;fontSize=12;labelBackgroundColor=#FFFFFF;exitX=1;exitY=0.85;exitDx=0;exitDy=0;entryX=0;entryY=0.5;entryDx=0;entryDy=0;" target="ov-docs" value="signed links">
           <mxGeometry relative="1" x="0.3" as="geometry">
             <Array as="points">
-              <mxPoint x="200" y="397.3" />
+              <mxPoint x="108" y="460" />
+              <mxPoint x="200" y="460" />
               <mxPoint x="200" y="570" />
             </Array>
           </mxGeometry>
