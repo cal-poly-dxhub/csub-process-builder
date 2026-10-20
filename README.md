@@ -61,11 +61,13 @@ Lambda, and a reference back to the pool would be a cycle.
 
 ## Where things stand (2026-10-20)
 
+- Deployed: the `admin-assistant` stack is live at the address in the stack's outputs, with the
+  catalog copied over and the first builder invited. A smoke test through real Cognito and
+  CloudFront passed: sign in, an AI run streaming over the edge (first line in 0.3s), publish, and
+  a staff sign-in running the published version.
 - Built and tested locally: the catalog, the Process Assistant with follow-ups, click-to-edit on
-  the diagram, runs one step at a time, sign-in on the page, the People screen, and the Lambda
-  entry. 92 unit tests and 148 browser checks pass.
-- The stack synthesizes. Not deployed yet; the first deploy is the next step, then a smoke test:
-  sign in, draft a process over the stream, publish, run it as a non-builder.
+  the diagram, runs one step at a time, sign-in on the page, the People screen. 92 unit tests and
+  148 browser checks pass.
 - Open: a csub.edu address and email sender, campus sign-in, AI steps inside a run, saved runs,
   problem reports (page 7, "Later"). CSUB's AI guidelines don't list Bedrock as approved; flagged
   for the project lead.
