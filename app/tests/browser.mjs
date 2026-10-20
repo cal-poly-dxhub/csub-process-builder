@@ -121,7 +121,7 @@ try {
 
   // A typo in an arrow: a red Missing box, a red arrow, and the problem listed.
   await page.click(".cm-content");
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   const text = fs.readFileSync(path.join(ROOT, "examples/hospitality.json"), "utf8");
   const typo = text.replace('"title": "Exception needed",\n      "text": "That\'s over the per-person cap for {{meal}}. An exception needs your dean\'s approval; the request will say so.",\n      "arrows": [{ "to": "draft_purpose" }]', '"title": "Exception needed",\n      "text": "That\'s over the per-person cap for {{meal}}. An exception needs your dean\'s approval; the request will say so.",\n      "arrows": [{ "to": "draft_purpse" }]');
   check("typo made in the test text", typo !== text);
@@ -144,7 +144,7 @@ try {
 
   // Broken JSON: last diagram stays, faded.
   await page.click(".cm-content");
-  await page.keyboard.press("Meta+A");
+  await page.keyboard.press("ControlOrMeta+A");
   await page.keyboard.insertText(text.replace('"start": "occasion",', '"start": "occasion"'));
   await pause(800);
   check("broken JSON: diagram and run faded", await page.$eval("#app", (a) => a.classList.contains("stale")));
@@ -192,7 +192,7 @@ try {
   const lines = () => page.$$eval(".notebook li", (n) => n.map((x) => x.textContent));
   const replace = async (from, to) => {
     await page.click(".cm-content");
-    await page.keyboard.press("Meta+A");
+    await page.keyboard.press("ControlOrMeta+A");
     await page.keyboard.insertText(to === undefined ? from : text.replace(from, to));
     await pause(800);
   };
