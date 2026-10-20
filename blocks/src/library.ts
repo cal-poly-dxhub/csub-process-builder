@@ -17,7 +17,7 @@ interface Open {
   current: Run;
 }
 
-export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
+export function mountLibrary(root: HTMLElement): { show(): Promise<void>; home(): void } {
   let all: Process[] = [];
   let query = "";
   let open: Open | null = null;
@@ -138,16 +138,23 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void> } {
     search.focus();
   }
 
+  // Fetched each time the screen opens, so a process published a moment ago is there.
+  async function show() {
+    if (!open) root.replaceChildren(listView);
+    try {
+      all = await api.published();
+      drawItems();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   return {
-    // Fetched each time the screen opens, so a process published a moment ago is there.
-    async show() {
-      if (!open) root.replaceChildren(listView);
-      try {
-        all = await api.published();
-        drawItems();
-      } catch (e) {
-        fail(e);
-      }
+    show,
+    // This screen is the page's home: going home leaves a process being gone through, so the next
+    // show() is the list.
+    home() {
+      open = null;
     },
   };
 }

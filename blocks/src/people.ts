@@ -5,7 +5,7 @@
 import { api, type Person } from "./api.ts";
 import { el } from "./ui.ts";
 
-export function mountPeople(root: HTMLElement): { show(): Promise<void> } {
+export function mountPeople(root: HTMLElement, home: () => void): { show(): Promise<void> } {
   const email = el("input", { type: "email", required: true, placeholder: "name@csub.edu", autocomplete: "off", "aria-label": "Email address" });
   const builder = el("input", { type: "checkbox" });
   const note = el("p", { class: "ppl-note" });
@@ -73,6 +73,13 @@ export function mountPeople(root: HTMLElement): { show(): Promise<void> } {
     el(
       "div",
       { class: "ppl" },
+      el(
+        "nav",
+        { class: "lib-crumbs", "aria-label": "Where you are" },
+        el("button", { type: "button", class: "lib-crumb", onclick: home }, "Home"),
+        el("span", { class: "lib-crumb-sep", "aria-hidden": "true" }, "/"),
+        el("span", { class: "lib-crumb-here" }, "Settings"),
+      ),
       el("h1", {}, "Settings"),
       el("h2", { class: "ppl-part" }, "People"),
       el("p", { class: "ppl-lead" }, "Everyone who can sign in. Builders build and publish processes and invite people; everyone else gets the Processes screen."),

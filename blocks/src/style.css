@@ -35,7 +35,8 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
   background: var(--brand);
   color: #fff;
 }
-.brand { align-self: center; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; }
+.brand { align-self: center; padding: 0; border: 0; background: none; font: inherit; font-size: 15px; font-weight: 600; letter-spacing: 0.01em; color: #fff; cursor: pointer; } /* home */
+.brand:hover { color: rgba(255, 255, 255, 0.85); }
 .screens { display: flex; gap: 4px; }
 .screen-tab {
   font: inherit;
@@ -782,8 +783,8 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 
 /* People: who can sign in, and inviting someone. */
 #settings-screen { overflow: auto; background: #fff; }
-.ppl { max-width: 760px; margin: 0 auto; padding: 36px 24px 48px; }
-.ppl h1 { margin: 0 0 24px; font-size: 24px; font-weight: 600; }
+.ppl { max-width: 760px; margin: 0 auto; padding: 22px 24px 48px; }
+.ppl h1 { margin: 16px 0 24px; font-size: 24px; font-weight: 600; }
 .ppl-part { margin: 0 0 6px; padding-top: 20px; border-top: 1px solid var(--line); font-size: 18px; font-weight: 600; }
 .ppl-lead { margin: 0 0 20px; color: var(--muted); max-width: 64ch; }
 .ppl-section { margin-bottom: 28px; }

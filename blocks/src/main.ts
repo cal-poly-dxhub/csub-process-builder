@@ -930,15 +930,15 @@ $("#back").addEventListener("click", () => current && act(back(notebook, current
 $("#restart").addEventListener("click", () => act([]));
 window.addEventListener("resize", () => tab === "diagram" && fit());
 
-// The screens: Build and Settings (People) for builders, Processes for everyone (library.ts,
-// people.ts).
+// The screens: Processes for everyone, and the page's home; Build and Settings (People) for
+// builders (library.ts, people.ts). The title goes home from anywhere.
 const libraryBox = $<HTMLElement>("#library");
 const library = mountLibrary(libraryBox);
 const settingsBox = $<HTMLElement>("#settings-screen");
-const settings = mountPeople(settingsBox);
+const settings = mountPeople(settingsBox, () => goHome());
 const settingsButton = $<HTMLButtonElement>("#settings");
 let builder = true;
-let screen = store.get("screen") ?? "build";
+let screen = store.get("screen") ?? "processes";
 function setScreen(next: string) {
   screen = builder || next === "processes" ? next : "processes";
   store.set("screen", screen);
@@ -953,6 +953,12 @@ function setScreen(next: string) {
 }
 document.querySelectorAll(".screen-tab").forEach((b) => b.addEventListener("click", () => setScreen(b.getAttribute("data-screen")!)));
 settingsButton.addEventListener("click", () => setScreen("settings"));
+function goHome() {
+  if (document.body.classList.contains("gated")) return; // nothing to go to before signing in
+  library.home();
+  setScreen("processes");
+}
+$("#home").addEventListener("click", goHome);
 
 // Who's signed in, top right: the initials, with Sign out behind them.
 function showWho(name: string, auth: Auth) {
