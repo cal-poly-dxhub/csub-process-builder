@@ -1,0 +1,180 @@
+{
+  "id": "hospitality",
+  "title": "Food for a department event",
+  "description": "Buying food or drinks for a department meeting or event: whether the fund allows it, the per-person cap, and the request form. Not for travel meals.",
+  "examples": ["Can I order lunch for our department meeting?", "We're having a reception with wine", "Is there a limit on catering for a seminar?"],
+  "start": "occasion",
+  "facts": [
+    {
+      "name": "cap",
+      "keys": ["funding", "meal"],
+      "rows": [
+        { "match": ["state", "breakfast"], "value": 15 },
+        { "match": ["state", "lunch"], "value": 20 },
+        { "match": ["state", "dinner"], "value": 35 },
+        { "match": ["state", "reception"], "value": 15 },
+        { "match": ["foundation", "breakfast"], "value": 25 },
+        { "match": ["foundation", "lunch"], "value": 35 },
+        { "match": ["foundation", "dinner"], "value": 60 },
+        { "match": ["foundation", "reception"], "value": 30 }
+      ]
+    }
+  ],
+  "blocks": [
+    {
+      "id": "occasion",
+      "type": "question",
+      "title": "Personal occasion?",
+      "text": "Is it a personal celebration, like a birthday or a baby shower?",
+      "options": [
+        { "label": "Yes", "value": "yes", "to": "not_allowed" },
+        { "label": "No", "value": "no", "to": "purchase" }
+      ]
+    },
+    {
+      "id": "not_allowed",
+      "type": "info",
+      "title": "Not allowed",
+      "text": "University funds can't pay for this: no personal celebrations, and no alcohol from state funds. Made-up rules for the demo.",
+      "arrows": [{ "to": "policy" }]
+    },
+    {
+      "id": "purchase",
+      "type": "fields",
+      "title": "Fund and items",
+      "text": "What you're buying, and which fund pays",
+      "fields": [
+        {
+          "name": "funding",
+          "label": "Fund",
+          "type": "choice",
+          "options": [
+            { "label": "State funds", "value": "state" },
+            { "label": "Foundation", "value": "foundation" }
+          ]
+        },
+        {
+          "name": "items",
+          "label": "Items",
+          "type": "choice",
+          "options": [
+            { "label": "Food and drinks", "value": "food" },
+            { "label": "Food, drinks and alcohol", "value": "alcohol" }
+          ]
+        }
+      ],
+      "arrows": [
+        { "to": "not_allowed", "when": "funding == 'state' && items == 'alcohol'", "label": "alcohol on state funds" },
+        { "to": "receipt" }
+      ]
+    },
+    {
+      "id": "receipt",
+      "type": "fields",
+      "title": "Receipt or quote",
+      "text": "Upload the receipt or the caterer's quote",
+      "fields": [{ "name": "receipt", "label": "Receipt or quote", "type": "file", "help": "A photo or a PDF" }],
+      "arrows": [{ "to": "read_receipt" }]
+    },
+    {
+      "id": "read_receipt",
+      "type": "ai_step",
+      "title": "Read the receipt",
+      "instructions": "Read the meal, the number of people and the total off the receipt or quote.",
+      "inputs": ["receipt"],
+      "arrows": [{ "to": "event" }]
+    },
+    {
+      "id": "event",
+      "type": "fields",
+      "title": "Meal, headcount, total",
+      "text": "About the event",
+      "help": "Filled in from the receipt. Check each one.",
+      "fields": [
+        {
+          "name": "meal",
+          "label": "Meal",
+          "type": "choice",
+          "options": [
+            { "label": "Breakfast", "value": "breakfast" },
+            { "label": "Lunch", "value": "lunch" },
+            { "label": "Dinner", "value": "dinner" },
+            { "label": "Reception", "value": "reception" }
+          ]
+        },
+        { "name": "headcount", "label": "How many people", "type": "number" },
+        { "name": "total", "label": "Total cost", "type": "number" }
+      ],
+      "arrows": [
+        { "to": "exception", "when": "total / headcount > cap[funding][meal]", "label": "over the per-person cap" },
+        { "to": "draft_purpose" }
+      ]
+    },
+    {
+      "id": "exception",
+      "type": "info",
+      "title": "Exception needed",
+      "text": "That's over the per-person cap for {{meal}}. An exception needs your dean's approval; the request will say so.",
+      "arrows": [{ "to": "draft_purpose" }]
+    },
+    {
+      "id": "draft_purpose",
+      "type": "ai_step",
+      "title": "Draft the purpose",
+      "instructions": "Draft a short business purpose: what the event is, who attends, and why it serves the university.",
+      "inputs": ["meal", "headcount", "total"],
+      "arrows": [{ "to": "purpose" }]
+    },
+    {
+      "id": "purpose",
+      "type": "fields",
+      "title": "Business purpose",
+      "text": "The business purpose",
+      "help": "Say what the event is, who attends and why. The draft is filled in; edit it.",
+      "fields": [{ "name": "purpose", "label": "Business purpose", "type": "longtext" }],
+      "arrows": [{ "to": "fill" }]
+    },
+    {
+      "id": "fill",
+      "type": "fill_form",
+      "title": "Fill the request",
+      "text": "Your request, filled in.",
+      "file": "hospitality-request.pdf",
+      "map": [
+        { "field": "fund", "value": "{{funding}}" },
+        { "field": "meal", "value": "{{meal}}" },
+        { "field": "headcount", "value": "{{headcount}}" },
+        { "field": "total", "value": "{{total}}" },
+        { "field": "purpose", "value": "{{purpose}}" }
+      ],
+      "arrows": [{ "to": "approvals" }]
+    },
+    {
+      "id": "approvals",
+      "type": "card",
+      "title": "Who approves",
+      "text": "Who approves it, in order",
+      "rows": [
+        { "who": "You", "what": "Send the request" },
+        { "who": "Your supervisor", "what": "Approves" },
+        { "who": "Budget office", "what": "Approves the fund, and any exception" },
+        { "who": "Payment services", "what": "Pays after the event" }
+      ],
+      "yours": 1,
+      "arrows": [{ "to": "done" }]
+    },
+    {
+      "id": "done",
+      "type": "info",
+      "title": "Done",
+      "text": "Send the request before the event. Keep the itemized receipt for afterwards."
+    },
+    {
+      "id": "policy",
+      "type": "link",
+      "title": "Hospitality policy",
+      "text": "The CSU hospitality policy has the real rules.",
+      "url": "https://calstate.policystat.com/policy/17548775/"
+    }
+  ]
+}

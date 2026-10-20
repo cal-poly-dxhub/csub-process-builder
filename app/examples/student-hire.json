@@ -1,0 +1,184 @@
+{
+  "id": "student-hire",
+  "title": "Hire a student assistant",
+  "description": "Hiring a new or continuing student assistant: which form, who signs it, and filling in the department's part. Not for work-study awards or graduate assistants.",
+  "examples": ["I need to hire a student on a grant", "Which form for a returning student?", "How do I hire a lab assistant for next term?"],
+  "start": "kind",
+  "facts": [{ "name": "max_hours", "value": 20 }],
+  "blocks": [
+    {
+      "id": "kind",
+      "type": "question",
+      "title": "New or continuing",
+      "text": "Is the student new to the job, or continuing from last term?",
+      "help": "Continuing means they worked for you last term and are staying in the same job.",
+      "options": [
+        { "label": "New", "value": "new", "to": "form_105" },
+        { "label": "Continuing", "value": "continuing", "to": "form_108" }
+      ]
+    },
+    {
+      "id": "form_105",
+      "type": "file",
+      "title": "Form 105",
+      "text": "The form for a new student. You can fill in your part here in a moment.",
+      "file": "form-105.pdf",
+      "arrows": [{ "to": "funding" }]
+    },
+    {
+      "id": "form_108",
+      "type": "file",
+      "title": "Form 108",
+      "text": "The form for a continuing student. You can fill in your part here in a moment.",
+      "file": "form-108.pdf",
+      "arrows": [{ "to": "funding" }]
+    },
+    {
+      "id": "funding",
+      "type": "question",
+      "title": "Funding",
+      "text": "How is the position paid for?",
+      "help": "The account string on your budget tells you. Your budget analyst knows if you don't.",
+      "options": [
+        { "label": "State funds", "value": "state", "to": "signers_a" },
+        { "label": "Foundation", "value": "foundation", "to": "signers_a" },
+        { "label": "A grant", "value": "grant", "to": "signers_b" }
+      ]
+    },
+    {
+      "id": "signers_a",
+      "type": "card",
+      "title": "Signing order A",
+      "text": "Who signs, in order",
+      "rows": [
+        { "who": "You", "what": "Fill in the department's part" },
+        { "who": "The student", "what": "Adds their name and ID" },
+        { "who": "Department chair", "what": "Signs" },
+        { "who": "College office", "what": "Checks the account string and signs" },
+        { "who": "Payroll", "what": "Enters the hire" }
+      ],
+      "yours": 2,
+      "arrows": [{ "to": "together" }]
+    },
+    {
+      "id": "signers_b",
+      "type": "card",
+      "title": "Signing order B",
+      "text": "Who signs, in order",
+      "rows": [
+        { "who": "You", "what": "Fill in the department's part" },
+        { "who": "The student", "what": "Adds their name and ID" },
+        { "who": "Grant PI", "what": "Signs as the fund owner" },
+        { "who": "Department chair", "what": "Signs" },
+        { "who": "Grant analyst", "what": "Checks the grant allows it" },
+        { "who": "College office", "what": "Signs" },
+        { "who": "Payroll", "what": "Enters the hire" }
+      ],
+      "yours": 2,
+      "arrows": [{ "to": "together" }]
+    },
+    {
+      "id": "together",
+      "type": "question",
+      "title": "Fill it in together?",
+      "text": "Want to fill in the department's part now?",
+      "help": "Seven fields. You'll get the form back filled in.",
+      "options": [
+        { "label": "Yes, fill it in", "value": "yes", "to": "details" },
+        { "label": "Not now", "value": "no", "to": "done_blank" }
+      ]
+    },
+    {
+      "id": "details",
+      "type": "fields",
+      "title": "Department's part",
+      "text": "The department's part of the form",
+      "help": "Leave the student's name and ID for the student.",
+      "fields": [
+        { "name": "position_title", "label": "Position title", "type": "text", "help": "As it reads on the job posting" },
+        {
+          "name": "department",
+          "label": "Department",
+          "type": "choice",
+          "options": [
+            { "label": "Biology", "value": "biology" },
+            { "label": "Chemistry", "value": "chemistry" },
+            { "label": "Mathematics", "value": "mathematics" },
+            { "label": "Physics", "value": "physics" }
+          ]
+        },
+        { "name": "hours_per_week", "label": "Hours per week", "type": "number", "help": "Up to 20 during the term" },
+        { "name": "pay_rate", "label": "Hourly pay rate", "type": "number" },
+        { "name": "start_date", "label": "Start date", "type": "date" },
+        { "name": "end_date", "label": "End date", "type": "date" },
+        { "name": "account_string", "label": "Account string", "type": "text", "help": "From your budget" }
+      ],
+      "arrows": [
+        { "to": "too_many_hours", "when": "hours_per_week > max_hours", "label": "over 20 hours" },
+        { "to": "bad_dates", "when": "end_date <= start_date", "label": "ends before it starts" },
+        { "to": "fill_105", "when": "kind == 'new'", "label": "new student" },
+        { "to": "fill_108" }
+      ]
+    },
+    {
+      "id": "too_many_hours",
+      "type": "info",
+      "title": "Too many hours",
+      "text": "{{hours_per_week}} hours a week is over the 20-hour limit during the term. Change the hours to go on.",
+      "arrows": [{ "to": "details" }]
+    },
+    {
+      "id": "bad_dates",
+      "type": "info",
+      "title": "Dates out of order",
+      "text": "The end date has to be after the start date.",
+      "arrows": [{ "to": "details" }]
+    },
+    {
+      "id": "fill_105",
+      "type": "fill_form",
+      "title": "Fill Form 105",
+      "text": "Form 105 with the department's part filled in.",
+      "file": "form-105.pdf",
+      "map": [
+        { "field": "position_title", "value": "{{position_title}}" },
+        { "field": "department", "value": "{{department}}" },
+        { "field": "hours_per_week", "value": "{{hours_per_week}}" },
+        { "field": "pay_rate", "value": "{{pay_rate}}" },
+        { "field": "start_date", "value": "{{start_date}}" },
+        { "field": "end_date", "value": "{{end_date}}" },
+        { "field": "account_string", "value": "{{account_string}}" }
+      ],
+      "arrows": [{ "to": "done" }]
+    },
+    {
+      "id": "fill_108",
+      "type": "fill_form",
+      "title": "Fill Form 108",
+      "text": "Form 108 with the department's part filled in.",
+      "file": "form-108.pdf",
+      "map": [
+        { "field": "position_title", "value": "{{position_title}}" },
+        { "field": "department", "value": "{{department}}" },
+        { "field": "hours_per_week", "value": "{{hours_per_week}}" },
+        { "field": "pay_rate", "value": "{{pay_rate}}" },
+        { "field": "start_date", "value": "{{start_date}}" },
+        { "field": "end_date", "value": "{{end_date}}" },
+        { "field": "account_string", "value": "{{account_string}}" }
+      ],
+      "arrows": [{ "to": "done" }]
+    },
+    {
+      "id": "done",
+      "type": "info",
+      "title": "Done",
+      "text": "The student adds their name and ID, then it goes to the first signer on the card. Your part ends when your department has signed."
+    },
+    {
+      "id": "done_blank",
+      "type": "info",
+      "title": "Done, blank form",
+      "text": "Fill in the blank form, then send it to the first signer on the card."
+    }
+  ]
+}

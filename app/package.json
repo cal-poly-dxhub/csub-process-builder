@@ -1,0 +1,48 @@
+{
+  "name": "admin-assistant-app",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "setup": "tsx scripts/setup.ts",
+    "invite": "tsx scripts/invite.ts",
+    "copy-catalog": "tsx scripts/copy-catalog.ts",
+    "build": "vite build",
+    "build:lambda": "node scripts/build-lambda.mjs",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "browser": "node tests/browser.mjs",
+    "eval": "tsx scripts/eval.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/bedrock-sdk": "^0.34.2",
+    "@anthropic-ai/sdk": "^0.131.0",
+    "@aws-sdk/client-cognito-identity-provider": "^3.1153.0",
+    "@aws-sdk/client-dynamodb": "^3.1146.0",
+    "@aws-sdk/client-s3": "^3.1153.0",
+    "@aws-sdk/client-ssm": "^3.1153.0",
+    "@aws-sdk/lib-dynamodb": "^3.1146.0",
+    "@aws-sdk/s3-request-presigner": "^3.1153.0",
+    "@codemirror/lang-json": "^6.0.2",
+    "@codemirror/lint": "^6.9.7",
+    "@codemirror/state": "^6.7.6",
+    "@codemirror/view": "^6.43.13",
+    "@marcbachmann/cel-js": "^8.0.0",
+    "ajv": "^8.20.0",
+    "amazon-cognito-identity-js": "^6.3.22",
+    "aws-jwt-verify": "^5.2.1",
+    "codemirror": "^6.0.2",
+    "elkjs": "^0.12.0",
+    "jsonc-parser": "^3.3.1",
+    "pdf-lib": "^1.17.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.4",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.63.0",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vite": "^8.3.3",
+    "vitest": "^5.0.3"
+  }
+}

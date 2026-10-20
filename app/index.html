@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CSUB Admin Assistant</title>
+  <link rel="stylesheet" href="/src/style.css">
+</head>
+<body>
+  <header class="top">
+    <button id="home" type="button" class="brand" title="Home">CSUB Admin Assistant</button>
+    <nav class="screens" role="tablist">
+      <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
+      <button type="button" role="tab" class="screen-tab builders-only" data-screen="build">Build</button>
+    </nav>
+    <span id="catalog-where" class="top-note dev-only" title="Where the catalog is"></span>
+    <button id="settings" type="button" class="top-icon builders-only" title="Settings" aria-label="Settings"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <div class="pop who-pop">
+      <button id="who" type="button" class="who" aria-haspopup="true" aria-expanded="false" title="Signed in as"></button>
+      <div id="who-menu" class="menu who-menu" hidden>
+        <p id="who-name" class="who-name"></p>
+        <button id="sign-out" type="button" class="menu-item" hidden>Sign out</button>
+      </div>
+    </div>
+  </header>
+  <main id="gate" class="screen" hidden></main>
+  <main id="app" class="screen" hidden>
+    <!-- Which process, where it stands, and the one or two things to do about it. -->
+    <header class="build-head">
+      <div class="pop">
+        <button id="process-button" type="button" class="process-button" aria-haspopup="true" aria-expanded="false" title="Rename, delete, or switch process">
+          <span id="process-title"></span><span class="chev" aria-hidden="true"></span>
+        </button>
+        <!-- Everything about the process hangs off its name: this one's actions, then the others. -->
+        <div id="process-menu" class="menu process-menu" hidden>
+          <div class="menu-view" data-view="main">
+            <p class="menu-head">This process</p>
+            <button id="rename-open" type="button" class="menu-row">Rename</button>
+            <button id="delete-process" type="button" class="menu-row danger">Delete</button>
+            <div class="menu-sep"></div>
+            <p class="menu-head">Switch to</p>
+            <input id="process-find" type="search" class="menu-find" placeholder="Find a process" aria-label="Find a process">
+            <ul id="process-list" class="menu-list"></ul>
+            <button id="new" type="button" class="menu-new">New process</button>
+          </div>
+          <div class="menu-view" data-view="rename" hidden>
+            <button type="button" class="menu-back">Rename</button>
+            <form id="rename-form" class="rename-form">
+              <div class="rename-row">
+                <input id="rename-input" type="text" required autocomplete="off" aria-label="New name">
+                <button id="rename" type="submit" class="primary">Rename</button>
+              </div>
+              <p id="rename-note" class="menu-note"></p>
+            </form>
+          </div>
+        </div>
+      </div>
+      <div class="pop">
+        <button id="history-button" type="button" class="history-button" aria-haspopup="true" aria-expanded="false" title="Version history"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg><span id="state" class="state"></span></button>
+        <div id="history-menu" class="menu history-menu" hidden>
+          <p class="menu-head">Version history: <span id="history-count"></span>, newest first</p>
+          <ul id="history-list" class="menu-list"></ul>
+        </div>
+      </div>
+      <span id="notice" class="notice" role="alert"></span>
+      <div class="head-actions">
+        <button id="latest" type="button">Back to latest</button>
+        <button id="discard" type="button" title="Put back the version you opened">Discard</button>
+        <button id="save" type="button" class="primary">Save</button>
+        <button id="restore" type="button" class="primary">Restore</button>
+        <button id="publish" type="button" class="primary">Publish</button>
+      </div>
+    </header>
+    <section class="pane left">
+      <header class="bar editbar dev-only">
+        <div class="tabs left-tabs" role="tablist">
+          <button type="button" role="tab" class="tab left-tab" data-left="ai">Assistant</button>
+          <button type="button" role="tab" class="tab left-tab" data-left="json">JSON</button>
+        </div>
+      </header>
+      <div id="editor" class="for-json"></div>
+      <div id="problems" class="problems for-json"></div>
+      <div id="details" class="details for-json" hidden></div>
+      <div id="ai" class="ai-panel for-ai"></div>
+    </section>
+    <section class="pane right">
+      <header class="bar">
+        <div class="tabs" role="tablist">
+          <button type="button" role="tab" class="tab" data-tab="diagram">Diagram</button>
+          <button type="button" role="tab" class="tab" data-tab="run">Run</button>
+        </div>
+        <span id="where" class="status for-run dev-only"></span>
+        <div class="actions">
+          <div class="pop for-diagram">
+            <button id="key-button" type="button" aria-haspopup="true" aria-expanded="false" title="What the colors mean">Key</button>
+            <div id="key-menu" class="menu key-menu" hidden>
+              <p class="menu-head">What the colors mean</p>
+              <div class="legend">
+                <span class="chip question">Question</span>
+                <span class="chip fields">Fields</span>
+                <span class="chip show">Info, Card, File, Link</span>
+                <span class="chip fill">Fill form</span>
+                <span class="chip ai">AI step</span>
+                <span class="chip end">End</span>
+                <span class="chip missing">Mistake</span>
+              </div>
+            </div>
+          </div>
+          <button id="back" type="button" class="for-run" title="Undo the last answer">Back</button>
+          <button id="restart" type="button" class="for-run" title="Empty the notebook">Start over</button>
+        </div>
+      </header>
+      <div class="stage">
+        <svg id="diagram" class="for-diagram" role="img" aria-label="The process as a diagram"><g id="viewport"></g></svg>
+        <span id="status" class="diagram-status for-diagram"></span>
+        <aside id="inspector" class="inspector for-diagram" hidden></aside>
+        <div id="run" class="run for-run" data-scroll></div>
+        <div class="zoom for-diagram">
+          <div class="zoom-bar" role="group" aria-label="Zoom">
+            <button id="zoom-out" type="button" title="Zoom out" aria-label="Zoom out"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12h14"/></svg></button>
+            <span id="zoom-level" class="zoom-level">100%</span>
+            <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
+            <span class="zoom-sep" aria-hidden="true"></span>
+            <button id="fit" type="button" title="Fit the diagram to the panel" aria-label="Fit to the panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+          </div>
+          <p class="zoom-hint">Drag to move around. Click a box to change its text.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+  <main id="library" class="screen" hidden></main>
+  <main id="settings-screen" class="screen" hidden></main>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

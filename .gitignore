@@ -1,0 +1,30 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+lambda-dist/
+cdk.out/
+cdk.context.json
+
+# The local catalog and its documents (npm run dev without AWS). Real office documents land here,
+# and they stay out of git.
+.data/
+
+# Environment / secrets
+.env
+.env.*
+
+# Logs
+*.log
+npm-debug.log*
+
+# Editors and the OS; draw.io's backup and draft files while a diagram is open
+.DS_Store
+.vscode/
+.idea/
+*.bkp
+*.dtmp
+
+# The working plan stays local; docs/ holds the diagrams
+docs/plan.md
