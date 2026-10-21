@@ -29,7 +29,7 @@ import { read, type Range, type Read } from "./read.ts";
 import { render } from "./render.ts";
 import { renderRun } from "./runview.ts";
 import { sourceProblems, type Doc } from "./sources.ts";
-import { TYPE_NAME, type BlockType } from "./types.ts";
+import { TYPE_NAME, type BlockType, type Path } from "./types.ts";
 import { el } from "./ui.ts";
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
@@ -87,6 +87,8 @@ const edits = {
 };
 
 let tab = store.get("tab") === "run" ? "run" : "diagram";
+// "9 checks" arrows opened on the diagram to list their checks (model.ts), while this process is open.
+const openChecks = new Set<string>();
 let last: { read: Read; placed: Placed; problems: Problem[] } | null = null;
 let fitNext = true;
 let notebook: Line[] = [];
@@ -141,7 +143,7 @@ async function update() {
   const problems = [...check(r.value), ...sourceProblems(r.value, docs)];
   let placed: Placed;
   try {
-    placed = await layout(toDiagram(r.value, problems), measure);
+    placed = await layout(toDiagram(r.value, problems, openChecks), measure);
   } catch (err) {
     show(problems.map((p) => ({ ...p, range: r.rangeOf(p.path) })), `Couldn't lay out the diagram: ${(err as Error).message}`);
     return;
@@ -371,9 +373,17 @@ function clicked(target: Element) {
   if (edge) {
     const e = last.placed.edges.find((x) => x.id === edge.getAttribute("data-edge"));
     if (!e) return;
-    const b = e.path[0] === "blocks" ? blocks[Number(e.path[1])] : undefined;
-    if (typeof b?.id === "string") inspect({ kind: "block", id: b.id }, [...e.path, "label"]);
-    if (jsonMode) select(last.read.rangeOf(e.path));
+    // A "9 checks" arrow lists its checks, or folds them back; one of them opens like an arrow.
+    const one = target.closest(".check");
+    if (e.checks && !one) {
+      if (!openChecks.delete(e.id)) openChecks.add(e.id);
+      update();
+      return;
+    }
+    const path = one ? (JSON.parse(one.getAttribute("data-path")!) as Path) : e.path;
+    const b = path[0] === "blocks" ? blocks[Number(path[1])] : undefined;
+    if (typeof b?.id === "string") inspect({ kind: "block", id: b.id }, [...path, "label"]);
+    if (jsonMode) select(last.read.rangeOf(path));
     return;
   }
   if (inspected) doneEditing();
@@ -980,6 +990,7 @@ async function open(id: string, version?: number) {
     notebook = [];
     ai = freshAi();
     closeInspector();
+    openChecks.clear();
   }
   processId = id;
   store.set("process", id);

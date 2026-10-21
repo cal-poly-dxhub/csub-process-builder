@@ -61,9 +61,31 @@ function route(points: { x: number; y: number }[]): string {
 }
 
 function drawEdge(e: PlacedEdge): SVGGElement {
-  const g = el("g", { class: ["edge", e.error && "error"].filter(Boolean).join(" "), "data-edge": e.id });
+  const g = el("g", { class: ["edge", e.error && "error", e.checks && "checks", e.checkLines && "open"].filter(Boolean).join(" "), "data-edge": e.id });
   g.append(el("path", { d: route(e.points), "marker-end": `url(#${e.error ? "head-error" : "head"})` }));
-  if (e.box) {
+  if (e.box && e.checks) {
+    // A "9 checks" arrow: its label with a chevron that says it opens; open, each check's label
+    // and formula under it, as a list.
+    const { x, y, width, height } = e.box;
+    const pad = e.checkLines ? 8 : 4;
+    g.append(el("rect", { x, y, width, height, rx: 3, class: "label-bg" }));
+    const left = x + pad;
+    let baseline = y + pad + 11;
+    g.append(lines(e.labelLines, left, baseline, LINE.label, "label-text start"));
+    const [cx, cy] = [x + width - pad - 5, baseline - 4];
+    const tip = e.checkLines ? -1.5 : 2; // down to open, up to fold
+    g.append(el("path", { class: "chevron", d: `M ${cx - 3.5} ${cy - tip + 0.5} L ${cx} ${cy + tip} L ${cx + 3.5} ${cy - tip + 0.5}` }));
+    baseline += e.labelLines.length * LINE.label;
+    for (const c of e.checkLines ?? []) {
+      baseline += 6;
+      const one = el("g", { class: ["check", c.error && "error"].filter(Boolean).join(" "), "data-path": JSON.stringify(c.path) });
+      one.append(lines(c.labelLines, left, baseline, LINE.label, "label-text start"));
+      baseline += c.labelLines.length * LINE.label;
+      one.append(lines(c.formulaLines, left, baseline - 1, LINE.formula, "formula-text start"));
+      baseline += c.formulaLines.length * LINE.formula;
+      g.append(one);
+    }
+  } else if (e.box) {
     const { x, y, width, height } = e.box;
     g.append(el("rect", { x, y, width, height, rx: 3, class: "label-bg" }));
     const cx = x + width / 2;

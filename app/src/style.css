@@ -389,6 +389,15 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .label-text { font: 12px system-ui, -apple-system, sans-serif; text-anchor: middle; fill: var(--ink); }
 .formula-text { font: 11px var(--mono); text-anchor: middle; fill: var(--muted); }
 .edge.error .label-text, .edge.error .formula-text { fill: var(--red); }
+/* Checks to the same block, folded into one arrow (model.ts): click to list them, click one to edit it. */
+.edge.checks > .label-text { font-weight: 600; }
+.edge.checks path.chevron { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: none; }
+.edge.checks.error path.chevron { stroke: var(--red); }
+.edge.open .label-bg { fill: #fff; opacity: 1; stroke: var(--line); }
+.edge .start { text-anchor: start; }
+.edge .check:hover .label-text { text-decoration: underline; }
+.edge.checks.error .check:not(.error) .label-text { fill: var(--ink); }
+.edge.checks.error .check:not(.error) .formula-text { fill: var(--muted); }
 
 /* Last, so it wins over each kind's own border. */
 .node.current > :first-child { stroke: var(--brand); stroke-width: 4; }

@@ -224,6 +224,43 @@ try {
   check("large: Esc again puts it back, as it was", !(await page.$eval(".stage", (s) => s.classList.contains("expanded"))) && !(await page.isVisible(".stage-backdrop")) && (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) === small);
   check("large: closing a box that wasn't changed saves nothing", (await versionNames()).length === 1 && (await state()) === "Version 1, published", await state());
 
+  // Checks to the same block fold into one arrow, "3 checks". A click lists them with their
+  // formulas, a click on one opens it in the box editor, another click on the arrow folds them.
+  const edgeCount = await page.$$eval(".edge", (n) => n.length);
+  const many = JSON.parse(text);
+  many.blocks.find((x) => x.id === "event").arrows.splice(1, 0, { to: "exception", when: "headcount > 50", label: "over 50 people" }, { to: "exception", when: "total > 5000", label: "over $5,000" });
+  const typeAll = async (t) => {
+    await page.click(".cm-content");
+    await page.keyboard.press("ControlOrMeta+A");
+    await page.keyboard.insertText(t);
+    await pause(800);
+  };
+  await typeAll(JSON.stringify(many, null, 2));
+  const squash = (t) => t.replace(/\s+/g, "");
+  check("checks: three checks to the same block are one arrow", JSON.stringify(await page.$$eval(".edge.checks", (n) => n.map((x) => x.textContent))) === JSON.stringify(["3 checks"]) && (await page.$$eval(".edge", (n) => n.length)) === edgeCount, `${await page.$$eval(".edge", (n) => n.length)} arrows`);
+  const clickAt = async (sel, dx = 12, dy = 10) => {
+    const r = await (await page.$(sel)).boundingBox();
+    await page.mouse.click(r.x + dx, r.y + dy);
+    await pause(700);
+  };
+  await clickAt(".edge.checks .label-bg");
+  const checkList = await page.$$eval(".edge.open .check", (n) => n.map((x) => x.textContent));
+  check("checks: a click lists them, each with its formula", JSON.stringify(checkList.map(squash)) === JSON.stringify(["overtheper-personcaptotal/headcount>cap[funding][meal]", "over50peopleheadcount>50", "over$5,000total>5000"]), checkList.join(" | "));
+  await page.screenshot({ path: path.join(OUT, "5c-checks.png") });
+  const second = await (await page.$$(".edge.open .check"))[1].boundingBox();
+  await page.mouse.click(second.x + 20, second.y + 6);
+  await pause(400);
+  // With ?json the click selects the arrow's JSON too, which takes the focus; the box editor shows the check.
+  const eventAt = many.blocks.findIndex((x) => x.id === "event");
+  const onCheck = await page.$eval(`#inspector [data-path='${JSON.stringify(["blocks", eventAt, "arrows", 1, "label"])}']`, (i) => i.value).catch(() => "");
+  check("checks: clicking one opens it in the box editor", (await page.isVisible("#inspector")) && onCheck === "over 50 people", onCheck);
+  await clickAt(".edge.open .label-bg");
+  check("checks: another click on the arrow folds them again", (await page.$$(".edge.open")).length === 0 && (await page.$$(".edge.checks")).length === 1);
+  await typeAll(text);
+  await page.keyboard.press("Escape");
+  await pause(300);
+  check("checks: back as it was, nothing saved", (await page.$$(".edge.checks")).length === 0 && (await versionNames()).length === 1 && (await state()) === "Version 1, published", await state());
+
   // The Run tab: a whole hospitality run, the way a person goes through it.
   const where = () => page.textContent("#where");
   const lines = () => page.$$eval(".notebook li", (n) => n.map((x) => x.textContent));

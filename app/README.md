@@ -32,7 +32,7 @@ The page, `src/`:
 | `formula.ts` | Formulas: the answers and facts they can use, checking and running them |
 | `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF |
 | `types.ts` | The block format as TypeScript, kept in step with `process.schema.json` |
-| `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
+| `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like. Checks to the same block are one "9 checks" arrow that lists them when clicked |
 | `layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `render.ts` | Draws the result as SVG |
 | `inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
