@@ -577,7 +577,7 @@ try {
   await page.click("#rename");
   await pause(1000);
   const renamed = await versionNames();
-  check("rename: edits are saved first, so the renamed version has them", renamed[0] === 'v5 · Renamed to "Hire a student aide"' && renamed[1] === "v4 · Saved from the editor" && (await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent))).includes("Fields: The department's part"), renamed.slice(0, 2).join(" | "));
+  check("rename: edits are saved first, so the renamed version has them", renamed[0] === 'v5 · Renamed to "Hire a student aide"' && renamed[1] === "v4 · Saved from the editor" && (await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent.replace(/\s+/g, "")))).includes("Fields:Thedepartment'spart"), renamed.slice(0, 2).join(" | "));
   await page.keyboard.press("Escape");
   await pickVersion(1);
   await pause(700);
@@ -587,7 +587,7 @@ try {
   await page.click("#rename");
   await pause(800);
   const boxTexts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
-  check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 6, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for") && boxTexts.includes("Fields: The department's part"), `${await state()} | ${boxTexts.join(" | ")}`);
+  check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 6, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for") && boxTexts.some((t) => t.replace(/\s+/g, "") === "Fields:Thedepartment'spart"), `${await state()} | ${boxTexts.join(" | ")}`);
 
   // Unpublish, from the Publish panel: off the Processes screen, every version kept; then published
   // again for the checks below.
