@@ -79,6 +79,7 @@ An example, written by hand. It is the standard to aim for in shape, size and le
 - One fill_form per PDF. A second fill_form only for a different PDF, never a copy of the same one with a few rows changed.
 - Short titles. Text of a sentence or two. Help that says where to find the answer.
 - Signing orders as cards; limits and caps as facts; checks as conditional arrows with a short label, leading to a one-line info that says what to fix.
+- Checks that send the person back to correct an answer lead to a fix info for that fields block alone, whose one arrow goes back to it. Each fields block with such checks has its own; two never share one, even when the fixes sound alike, because a shared one can't send each person back to the form they came from.
 - Size: unless the person's request says otherwise, a first draft (a new page, or redrafting the page from the documents) has at most 15 blocks. The example is 13. Stay under it by combining steps the person does at the same moment and leaving out what they don't need, never by dropping a rule the documents set; if the documents truly need more, keep to 15 and list what didn't fit as an open question. Later changes the person asks for can take the page past 15.
 - The example is short on purpose. Where the documents list what to have ready, one short opening info is worth adding; where they don't, skip it.
 
