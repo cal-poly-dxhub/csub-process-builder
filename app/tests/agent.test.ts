@@ -116,7 +116,7 @@ describe("a first draft keeps to 15 blocks", () => {
     expect(draftCap(text, "Redraft it, shorter")).toBe(15);
     expect(draftCap(text, "Make the help text plainer")).toBeUndefined(); // a change, not a draft
     expect(draftCap(skeleton, "Draft it in 20 blocks")).toBe(20);
-    expect(draftCap(text, "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.")).toBe(15);
+    expect(draftCap(text, "Draft this process from its documents. Keep it to a maximum of 20 blocks; concise and helpful.")).toBe(20); // the button's request
     expect(draftCap(text, "Cut it down to 10 steps")).toBe(10);
     expect(draftCap(skeleton, "Draft it, no limit on size")).toBeUndefined();
   });

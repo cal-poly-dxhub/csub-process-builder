@@ -459,7 +459,7 @@ try {
   const latestBefore = (await page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.version)))[0];
   check("ai: before a request, an empty box and the ways to start", (await page.isVisible(".ai-welcome")) && (await page.inputValue("#ai-request")) === "" && (await page.$eval(".ai-send", (b) => b.disabled)) && (await page.$$eval(".ai-suggestion", (n) => n.map((x) => x.textContent))).join() === "Draft it from the documents,Make the help text plainer,Fix the problems");
   await page.click('.ai-suggestion:text-is("Draft it from the documents")');
-  check("ai: a way to start fills the box, ready to send", (await page.inputValue("#ai-request")) === "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful." && !(await page.$eval(".ai-send", (b) => b.disabled)));
+  check("ai: a way to start fills the box, ready to send", (await page.inputValue("#ai-request")) === "Draft this process from its documents. Keep it to a maximum of 20 blocks; concise and helpful." && !(await page.$eval(".ai-send", (b) => b.disabled)));
   // Send, and look in the same moment: the status stays on the version it started from.
   const stateBefore = await state();
   const during = await page.evaluate(() => {
@@ -484,7 +484,7 @@ try {
   check("ai: it drafts, sees the error, fixes it", log.includes("Wrote the page: 1 error") && log.includes("Changed part of the page: no problems"), log.join(" | "));
   check("ai: what it cost", /tokens in .* About \$\d+\.\d\d at list prices\./.test(await page.textContent(".ai-panel p.small")), await page.textContent(".ai-panel p.small"));
   const newest = (await versionNames())[0];
-  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents. Keep it to a maximum of 15 bloc...`, newest);
+  check("ai: the version list shows it", newest === `v${Number(latestBefore) + 1} · AI: Draft this process from its documents. Keep it to a maximum of 20 bloc...`, newest);
   // The title wraps onto two lines in the oval; SVG text joins them without a space.
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);

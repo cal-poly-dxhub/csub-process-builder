@@ -59,7 +59,7 @@ export interface AiHandlers {
 }
 
 // The first way to start (SUGGESTIONS); the server uses it too when a request comes in empty.
-export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.";
+export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 20 blocks; concise and helpful.";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
