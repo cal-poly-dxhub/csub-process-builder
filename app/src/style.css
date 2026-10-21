@@ -583,6 +583,7 @@ a.button.primary:hover, .now button.primary:hover { background: var(--brand-dark
 form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field label { font-weight: 600; font-size: 14px; }
+.field label .tag { margin-left: 8px; font-weight: 500; }
 .field .hint { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 .field input, .field textarea, .field select { font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid #cfd5df; border-radius: 8px; max-width: 460px; background: #fff; }
 .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 53, 148, 0.12); }
