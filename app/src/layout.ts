@@ -40,7 +40,7 @@ export function wrap(text: string, max: number, font: string, measure: Measure):
 
 const BOX = { maxText: 190, minWidth: 150, padX: 16, padY: 12, hexInset: 18 };
 const LABEL = { maxText: 210, pad: 4 };
-const CHECKS = { maxText: 320, gap: 6, pad: 8, chevron: 16 }; // a "9 checks" arrow: its chevron, its open list
+const CHECKS = { maxText: 320, gap: 6, pad: 8, chevron: 16 }; // a "9 checks" arrow: its chevron, its list
 
 export interface PlacedNode extends DNode {
   x: number;
@@ -55,7 +55,10 @@ export interface PlacedEdge extends DEdge {
   box?: { x: number; y: number; width: number; height: number };
   labelLines: string[];
   formulaLines: string[];
-  checkLines?: (Check & { labelLines: string[]; formulaLines: string[] })[]; // open, under the label
+  // A "9 checks" arrow's list, drawn over the diagram from its label when it's open (render.ts).
+  // Sized here; it takes no room in the layout, so opening it moves nothing.
+  checkLines?: (Check & { labelLines: string[]; formulaLines: string[] })[];
+  listSize?: { width: number; height: number };
 }
 
 export interface Placed {
@@ -100,22 +103,21 @@ export async function layout(d: Diagram, measure: Measure): Promise<Placed> {
   const labelled = d.edges.map((e) => {
     const labelLines = e.label ? wrap(e.label, LABEL.maxText, FONT.label, measure) : [];
     const formulaLines = e.formula ? wrap(e.formula, LABEL.maxText, FONT.formula, measure) : [];
-    const checkLines = e.checks && e.open
-      ? e.checks.map((c) => ({ ...c, labelLines: wrap(c.label, CHECKS.maxText, FONT.label, measure), formulaLines: wrap(c.formula, CHECKS.maxText, FONT.formula, measure) }))
-      : undefined;
-    const listed = checkLines ?? [];
-    const width = Math.max(
-      0,
-      ...labelLines.map((l) => measure(l, FONT.label) + (e.checks ? CHECKS.chevron : 0)), // room for its chevron
-      ...listed.flatMap((c) => c.labelLines).map((l) => measure(l, FONT.label)),
-      ...[...formulaLines, ...listed.flatMap((c) => c.formulaLines)].map((l) => measure(l, FONT.formula)),
-    );
-    const height =
-      labelLines.length * LINE.label +
-      formulaLines.length * LINE.formula +
-      listed.reduce((h, c) => h + CHECKS.gap + c.labelLines.length * LINE.label + c.formulaLines.length * LINE.formula, 0);
-    const pad = checkLines ? CHECKS.pad : LABEL.pad;
-    return { ...e, labelLines, formulaLines, checkLines, labelSize: height ? { width: Math.ceil(width + pad * 2), height: height + pad * 2 } : undefined };
+    const chevron = e.checks ? CHECKS.chevron : 0;
+    const width = Math.max(0, ...labelLines.map((l) => measure(l, FONT.label) + chevron), ...formulaLines.map((l) => measure(l, FONT.formula)));
+    const height = labelLines.length * LINE.label + formulaLines.length * LINE.formula;
+    const checkLines = e.checks?.map((c) => ({ ...c, labelLines: wrap(c.label, CHECKS.maxText, FONT.label, measure), formulaLines: wrap(c.formula, CHECKS.maxText, FONT.formula, measure) }));
+    const listSize = checkLines && {
+      width: Math.ceil(
+        Math.max(
+          ...labelLines.map((l) => measure(l, FONT.label) + chevron),
+          ...checkLines.flatMap((c) => c.labelLines).map((l) => measure(l, FONT.label)),
+          ...checkLines.flatMap((c) => c.formulaLines).map((l) => measure(l, FONT.formula)),
+        ) + CHECKS.pad * 2,
+      ),
+      height: labelLines.length * LINE.label + checkLines.reduce((h, c) => h + CHECKS.gap + c.labelLines.length * LINE.label + c.formulaLines.length * LINE.formula, 0) + CHECKS.pad * 2,
+    };
+    return { ...e, labelLines, formulaLines, checkLines, listSize, labelSize: height ? { width: Math.ceil(width + LABEL.pad * 2), height: height + LABEL.pad * 2 } : undefined };
   });
 
   const graph: ElkNode = {

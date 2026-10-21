@@ -61,30 +61,15 @@ function route(points: { x: number; y: number }[]): string {
 }
 
 function drawEdge(e: PlacedEdge): SVGGElement {
-  const g = el("g", { class: ["edge", e.error && "error", e.checks && "checks", e.checkLines && "open"].filter(Boolean).join(" "), "data-edge": e.id });
+  const g = el("g", { class: ["edge", e.error && "error", e.checks && "checks"].filter(Boolean).join(" "), "data-edge": e.id });
   g.append(el("path", { d: route(e.points), "marker-end": `url(#${e.error ? "head-error" : "head"})` }));
   if (e.box && e.checks) {
-    // A "9 checks" arrow: its label with a chevron that says it opens; open, each check's label
-    // and formula under it, as a list.
+    // A "9 checks" arrow: its label, with a chevron that says it opens.
     const { x, y, width, height } = e.box;
-    const pad = e.checkLines ? 8 : 4;
     g.append(el("rect", { x, y, width, height, rx: 3, class: "label-bg" }));
-    const left = x + pad;
-    let baseline = y + pad + 11;
-    g.append(lines(e.labelLines, left, baseline, LINE.label, "label-text start"));
-    const [cx, cy] = [x + width - pad - 5, baseline - 4];
-    const tip = e.checkLines ? -1.5 : 2; // down to open, up to fold
-    g.append(el("path", { class: "chevron", d: `M ${cx - 3.5} ${cy - tip + 0.5} L ${cx} ${cy + tip} L ${cx + 3.5} ${cy - tip + 0.5}` }));
-    baseline += e.labelLines.length * LINE.label;
-    for (const c of e.checkLines ?? []) {
-      baseline += 6;
-      const one = el("g", { class: ["check", c.error && "error"].filter(Boolean).join(" "), "data-path": JSON.stringify(c.path) });
-      one.append(lines(c.labelLines, left, baseline, LINE.label, "label-text start"));
-      baseline += c.labelLines.length * LINE.label;
-      one.append(lines(c.formulaLines, left, baseline - 1, LINE.formula, "formula-text start"));
-      baseline += c.formulaLines.length * LINE.formula;
-      g.append(one);
-    }
+    const baseline = y + 4 + 11;
+    g.append(lines(e.labelLines, x + 4, baseline, LINE.label, "label-text start"));
+    g.append(chevron(x + width - 9, baseline - 4, "down"));
   } else if (e.box) {
     const { x, y, width, height } = e.box;
     g.append(el("rect", { x, y, width, height, rx: 3, class: "label-bg" }));
@@ -109,13 +94,46 @@ function defs(): SVGDefsElement {
   return d;
 }
 
-// Draws into `root` (a <g> inside the page's <svg>), replacing what was there.
-export function render(root: SVGGElement, placed: Placed): void {
+function chevron(cx: number, cy: number, way: "down" | "up"): SVGPathElement {
+  const tip = way === "down" ? 2 : -1.5;
+  return el("path", { class: "chevron", d: `M ${cx - 3.5} ${cy - tip + 0.5} L ${cx} ${cy + tip} L ${cx + 3.5} ${cy - tip + 0.5}` });
+}
+
+// An open "9 checks" arrow's list, over everything else, unfolding from where its label is: the
+// label in the same place, then each check's label and formula. A click on one opens it to edit.
+function drawChecks(e: PlacedEdge): SVGGElement {
+  const g = el("g", { class: ["edge checks open popout", e.error && "error"].filter(Boolean).join(" "), "data-edge": e.id });
+  const pad = 8;
+  const [x, y] = [e.box!.x + 4 - pad, e.box!.y + 4 - pad]; // so the label doesn't move
+  const { width, height } = e.listSize!;
+  g.append(el("rect", { x, y, width, height, rx: 6, class: "popout-bg" }));
+  const left = x + pad;
+  let baseline = y + pad + 11;
+  g.append(lines(e.labelLines, left, baseline, LINE.label, "label-text start"));
+  g.append(chevron(x + width - pad - 5, baseline - 4, "up"));
+  baseline += e.labelLines.length * LINE.label;
+  for (const c of e.checkLines!) {
+    baseline += 6;
+    const one = el("g", { class: ["check", c.error && "error"].filter(Boolean).join(" "), "data-path": JSON.stringify(c.path) });
+    one.append(lines(c.labelLines, left, baseline, LINE.label, "label-text start"));
+    baseline += c.labelLines.length * LINE.label;
+    one.append(lines(c.formulaLines, left, baseline - 1, LINE.formula, "formula-text start"));
+    baseline += c.formulaLines.length * LINE.formula;
+    g.append(one);
+  }
+  return g;
+}
+
+// Draws into `root` (a <g> inside the page's <svg>), replacing what was there. `open` names the
+// "9 checks" arrows whose lists show, on a layer above the boxes.
+export function render(root: SVGGElement, placed: Placed, open: ReadonlySet<string> = new Set()): void {
   root.replaceChildren(defs());
   const edges = el("g", { class: "edges" });
   const nodes = el("g", { class: "nodes" });
+  const popouts = el("g", { class: "popouts" });
   placed.edges.forEach((e) => edges.append(drawEdge(e)));
   placed.nodes.forEach((n) => nodes.append(drawNode(n)));
-  root.append(edges, nodes);
+  placed.edges.filter((e) => e.box && e.checkLines && open.has(e.id)).forEach((e) => popouts.append(drawChecks(e)));
+  root.append(edges, nodes, popouts);
 }
 

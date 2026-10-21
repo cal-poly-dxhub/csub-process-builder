@@ -25,7 +25,6 @@ export interface DEdge {
   error?: boolean; // points nowhere, or breaks an arrow rule
   path: Path; // where the arrow or option sits in the JSON
   checks?: Check[]; // two or more checks to the same block, drawn as this one arrow
-  open?: boolean; // with its checks listed on it
 }
 
 // One arrow with a formula, folded into a "3 checks" arrow with the others to the same block.
@@ -64,8 +63,7 @@ function either(labels: string[]): string {
 
 const startsWith = (path: Path, prefix: Path) => prefix.every((p, i) => path[i] === p);
 
-// `open` names the folded check arrows (by edge id) to draw with their checks listed.
-export function toDiagram(value: unknown, problems: Problem[], open: ReadonlySet<string> = new Set()): Diagram {
+export function toDiagram(value: unknown, problems: Problem[]): Diagram {
   const nodes: DNode[] = [];
   const edges: DEdge[] = [];
   if (!isObj(value)) return { nodes, edges };
@@ -132,8 +130,8 @@ export function toDiagram(value: unknown, problems: Problem[], open: ReadonlySet
     } else {
       const arrows = list(b.arrows);
       // Checks (arrows with a formula) that go to the same block are one arrow, "9 checks", that
-      // lists them when it's open. A form's checks mostly lead to one "fix this" block, and an
-      // arrow each buries the diagram. Branches elsewhere and "otherwise" keep their own.
+      // lists them when clicked (render.ts). A form's checks mostly lead to one "fix this" block,
+      // and an arrow each buries the diagram. Branches elsewhere and "otherwise" keep their own.
       const checksTo = new Map<string, number[]>();
       arrows.forEach((a, j) => {
         const to = isObj(a) ? str(a.to) : undefined;
@@ -154,7 +152,7 @@ export function toDiagram(value: unknown, problems: Problem[], open: ReadonlySet
             const x = arrows[k] as Obj;
             return { label: str(x.label) ?? "(no label)", formula: str(x.when)!, path: at, error: arrowError(at) };
           });
-          edges.push({ id, from: node, to: target(to), label: `${checks.length} checks`, path, error: checks.some((c) => c.error), checks, open: open.has(id) });
+          edges.push({ id, from: node, to: target(to), label: `${checks.length} checks`, path, error: checks.some((c) => c.error), checks });
           return;
         }
         const only = arrows.length === 1 && when === undefined && label === undefined;

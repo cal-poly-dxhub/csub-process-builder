@@ -87,7 +87,8 @@ const edits = {
 };
 
 let tab = store.get("tab") === "run" ? "run" : "diagram";
-// "9 checks" arrows opened on the diagram to list their checks (model.ts), while this process is open.
+// "9 checks" arrows opened on the diagram to list their checks over it (render.ts), while this
+// process is open.
 const openChecks = new Set<string>();
 let last: { read: Read; placed: Placed; problems: Problem[] } | null = null;
 let fitNext = true;
@@ -143,14 +144,14 @@ async function update() {
   const problems = [...check(r.value), ...sourceProblems(r.value, docs)];
   let placed: Placed;
   try {
-    placed = await layout(toDiagram(r.value, problems, openChecks), measure);
+    placed = await layout(toDiagram(r.value, problems), measure);
   } catch (err) {
     show(problems.map((p) => ({ ...p, range: r.rangeOf(p.path) })), `Couldn't lay out the diagram: ${(err as Error).message}`);
     return;
   }
   if (mine !== seq) return; // a newer edit is already on its way
 
-  render(viewport, placed);
+  render(viewport, placed, openChecks);
   app.classList.remove("stale");
   last = { read: r, placed, problems };
   if (fitNext && tab === "diagram") {
@@ -341,6 +342,7 @@ document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (openMenus()) return closeMenus();
   if (inspected) return doneEditing();
+  if (closeChecks()) return;
   if (expanded) setExpanded(false);
 });
 
@@ -373,11 +375,12 @@ function clicked(target: Element) {
   if (edge) {
     const e = last.placed.edges.find((x) => x.id === edge.getAttribute("data-edge"));
     if (!e) return;
-    // A "9 checks" arrow lists its checks, or folds them back; one of them opens like an arrow.
+    // A "9 checks" arrow lists its checks over the diagram, or folds them back; one of them opens
+    // like an arrow.
     const one = target.closest(".check");
     if (e.checks && !one) {
       if (!openChecks.delete(e.id)) openChecks.add(e.id);
-      update();
+      redraw();
       return;
     }
     const path = one ? (JSON.parse(one.getAttribute("data-path")!) as Path) : e.path;
@@ -387,6 +390,23 @@ function clicked(target: Element) {
     return;
   }
   if (inspected) doneEditing();
+  closeChecks();
+}
+
+// Draw the laid-out diagram again as it is, for a list of checks opened or folded: the list sits
+// over the diagram, so nothing moves.
+function redraw() {
+  if (!last) return;
+  render(viewport, last.placed, openChecks);
+  highlightPath();
+  followCursor();
+}
+
+function closeChecks(): boolean {
+  if (!openChecks.size) return false;
+  openChecks.clear();
+  redraw();
+  return true;
 }
 
 // Clicking a step in the run selects its block's JSON too, unless you clicked something in it.

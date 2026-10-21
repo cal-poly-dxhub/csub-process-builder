@@ -68,7 +68,7 @@ describe("model", () => {
       ["otherwise", "b11"],
     ]);
     const folded = d.edges.find((e) => e.checks)!;
-    expect(folded).toMatchObject({ id: "b7:checks:too_many_hours", open: false, error: false, path: ["blocks", 7, "arrows", 0] });
+    expect(folded).toMatchObject({ id: "b7:checks:too_many_hours", error: false, path: ["blocks", 7, "arrows", 0] });
     expect(folded.formula).toBeUndefined();
     expect(folded.checks!.map((c) => [c.label, c.formula, c.path.join(".")])).toEqual([
       ["over 20 hours", "hours_per_week > max_hours", "blocks.7.arrows.0"],
@@ -77,11 +77,10 @@ describe("model", () => {
     ]);
   });
 
-  test("an opened check arrow is marked open; a broken check marks it and itself", () => {
+  test("a broken check marks its arrow, and itself", () => {
     const p = withChecks();
     (p.blocks[7] as { arrows: { when?: string }[] }).arrows[3].when = "hours_per_week >";
-    const folded = toDiagram(p, check(p), new Set(["b7:checks:too_many_hours"])).edges.find((e) => e.checks)!;
-    expect(folded.open).toBe(true);
+    const folded = diagram(p).edges.find((e) => e.checks)!;
     expect(folded.error).toBe(true);
     expect(folded.checks!.map((c) => c.error)).toEqual([false, false, true]);
   });
@@ -142,14 +141,11 @@ describe("layout", () => {
     });
   }
 
-  test("an open check arrow lists every check under its label, in a bigger box", async () => {
-    const p = withChecks();
-    const closed = (await layout(diagram(p), roughMeasure)).edges.find((e) => e.checks)!;
-    const open = (await layout(toDiagram(p, check(p), new Set(["b7:checks:too_many_hours"])), roughMeasure)).edges.find((e) => e.checks)!;
-    expect(closed.labelLines).toEqual(["3 checks"]);
-    expect(closed.checkLines).toBeUndefined();
-    expect(open.labelLines).toEqual(["3 checks"]);
-    expect(open.checkLines!.map((c) => c.labelLines.join(" "))).toEqual(["over 20 hours", "over 30 hours", "over 40 hours"]);
-    expect(open.box!.height).toBeGreaterThan(closed.box!.height * 3);
+  test("a check arrow keeps a small label; its list is sized apart, to open over the diagram", async () => {
+    const folded = (await layout(diagram(withChecks()), roughMeasure)).edges.find((e) => e.checks)!;
+    expect(folded.labelLines).toEqual(["3 checks"]);
+    expect(folded.box!.height).toBeLessThan(30);
+    expect(folded.checkLines!.map((c) => c.labelLines.join(" "))).toEqual(["over 20 hours", "over 30 hours", "over 40 hours"]);
+    expect(folded.listSize!.height).toBeGreaterThan(folded.box!.height * 3);
   });
 });

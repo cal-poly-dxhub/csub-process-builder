@@ -225,7 +225,8 @@ try {
   check("large: closing a box that wasn't changed saves nothing", (await versionNames()).length === 1 && (await state()) === "Version 1, published", await state());
 
   // Checks to the same block fold into one arrow, "3 checks". A click lists them with their
-  // formulas, a click on one opens it in the box editor, another click on the arrow folds them.
+  // formulas, over the diagram, moving nothing; a click on one opens it in the box editor;
+  // another click on the list's label folds them.
   const edgeCount = await page.$$eval(".edge", (n) => n.length);
   const many = JSON.parse(text);
   many.blocks.find((x) => x.id === "event").arrows.splice(1, 0, { to: "exception", when: "headcount > 50", label: "over 50 people" }, { to: "exception", when: "total > 5000", label: "over $5,000" });
@@ -243,7 +244,10 @@ try {
     await page.mouse.click(r.x + dx, r.y + dy);
     await pause(700);
   };
+  const boxesAt = () => page.$$eval(".node", (n) => n.map((x) => JSON.stringify(x.getBoundingClientRect())).join());
+  const boxesBefore = await boxesAt();
   await clickAt(".edge.checks .label-bg");
+  check("checks: the list opens over the diagram, and nothing moves", (await boxesAt()) === boxesBefore && (await page.$eval("#viewport", (v) => v.lastElementChild?.classList.contains("popouts") && v.lastElementChild.querySelectorAll(".check").length === 3)));
   const checkList = await page.$$eval(".edge.open .check", (n) => n.map((x) => x.textContent));
   check("checks: a click lists them, each with its formula", JSON.stringify(checkList.map(squash)) === JSON.stringify(["overtheper-personcaptotal/headcount>cap[funding][meal]", "over50peopleheadcount>50", "over$5,000total>5000"]), checkList.join(" | "));
   await page.screenshot({ path: path.join(OUT, "5c-checks.png") });
@@ -254,7 +258,7 @@ try {
   const eventAt = many.blocks.findIndex((x) => x.id === "event");
   const onCheck = await page.$eval(`#inspector [data-path='${JSON.stringify(["blocks", eventAt, "arrows", 1, "label"])}']`, (i) => i.value).catch(() => "");
   check("checks: clicking one opens it in the box editor", (await page.isVisible("#inspector")) && onCheck === "over 50 people", onCheck);
-  await clickAt(".edge.open .label-bg");
+  await clickAt(".edge.open .popout-bg");
   check("checks: another click on the arrow folds them again", (await page.$$(".edge.open")).length === 0 && (await page.$$(".edge.checks")).length === 1);
   await typeAll(text);
   await page.keyboard.press("Escape");
