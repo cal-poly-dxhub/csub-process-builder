@@ -40,6 +40,7 @@ The page, `src/`:
 | `runview.ts` | A run, one step at a time: what's new since the last answer, the next thing to answer, the answers so far (each with Change). The Run tab and the Processes screen both use it |
 | `files.ts` | Fills PDFs in the browser |
 | `aiview.ts` | The Process Assistant, the Build screen's left side |
+| `aistep.ts` | AI steps in a run: one call each time a step is reached, its files sent along, the result recorded as a draft |
 | `library.ts` | The Processes screen: the published processes, a search, and going through one |
 | `people.ts` | Settings, for builders: People, who can sign in, and inviting someone |
 | `auth.ts`, `gate.ts` | Sign-in: the page talks to Cognito itself (SRP), and the sign-in, new-password and forgot-password screens |
@@ -60,6 +61,7 @@ The server, `server/`:
 | `catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
 | `docs.ts` | Each process's document files: the S3 bucket deployed, `.data/docs/<process id>/` locally (not in git) |
 | `agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
+| `steps.ts` | One AI step of a run: a tool shaped like the next step, and only the answers that fit it |
 | `prompt.ts` | The instructions it works from, with the schema |
 | `model.ts` | Claude on Bedrock, or the scripted fake |
 | `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, kept per form (`src/formkey.ts`): rewording doesn't make a new set |
@@ -83,7 +85,10 @@ engine replays it from the start every time, so Back drops the last line and an 
 mid-run is just a replay; lines that no longer fit turn gray. Answers now is the notebook boiled
 down to one value per name, and with the facts it's what formulas, `{{text}}`, forms and AI steps
 read. An AI step's result is a draft: it prefills the next Ask, and no formula reads it until the
-person confirms. In the demo there's no model yet, so you play it.
+person confirms. Reaching one calls the model (`src/aistep.ts`, `server/steps.ts`): it gets the step's
+instructions, only the answers the step names and the PDFs or pictures among them, and answers with a
+tool shaped like the next step; only what fits that step comes back. It fails to an empty next step.
+Staff get the published step; on the Run tab, builders try the page they're editing.
 
 | Type | Kind | Drawn as |
 |---|---|---|

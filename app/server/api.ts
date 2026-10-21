@@ -13,6 +13,8 @@ import { sourcesOf, type Version } from "./catalog.ts";
 import { formKey } from "../src/formkey.ts";
 import { typeOf } from "./docs.ts";
 import { fakeSamples, makeSamples, type Made } from "./samples.ts";
+import { fakeDraft, runStep, stepOf, type StepFile } from "./steps.ts";
+import type { Values } from "../src/engine.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
 class HttpError extends Error {
@@ -290,6 +292,63 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       }
     } catch (err) {
       write({ type: "error", message: explain(err)[1] });
+    }
+    clearInterval(keepalive);
+    res.end();
+    return true;
+  }
+
+  // POST /api/processes/:id/steps/:block: one AI step of a run (server/steps.ts), for staff going
+  // through what's published and builders trying the page they're editing. Only a builder can send
+  // a page; for staff the step comes from the published version, so the page can't change what the
+  // model is told. A keepalive line every 15s, then the result.
+  if (sub === "steps" && a && method === "POST") {
+    if (!service.options.runSteps) throw new HttpError(404, "AI steps are off");
+    const o = await opened();
+    const input = await jsonBody(req);
+    let json: string;
+    if (who.builder && typeof input.json === "string") json = input.json;
+    else {
+      const version = who.builder ? o.process.latest : o.process.published!.version;
+      const v = await catalog.get(id, version);
+      if (!v) throw new HttpError(404, `No version ${version} of "${id}"`);
+      json = v.json;
+    }
+    let process: unknown;
+    try {
+      process = JSON.parse(json);
+    } catch {
+      throw new HttpError(400, "The page doesn't parse");
+    }
+    const step = stepOf(process, a);
+    if (!step) throw new HttpError(404, `No AI step "${a}" that leads to a question or a form`);
+    // Only the answers the step names, and only files among them.
+    const given = (input.inputs ?? {}) as Record<string, unknown>;
+    const sent = (input.files ?? {}) as Record<string, unknown>;
+    const inputs: Values = {};
+    const files: Record<string, StepFile> = {};
+    for (const n of step.inputs) {
+      const v = given[n];
+      if (typeof v === "string" || typeof v === "number") inputs[n] = v;
+      else if (v && typeof v === "object" && typeof (v as { file?: unknown }).file === "string") inputs[n] = { file: (v as { file: string }).file, size: 0, type: "", key: "" };
+      const f = sent[n] as Partial<StepFile> | undefined;
+      if (f && typeof f.data === "string" && typeof f.type === "string") files[n] = { file: String(f.file ?? n), type: f.type, data: f.data };
+    }
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/x-ndjson");
+    res.setHeader("Cache-Control", "no-cache");
+    const stop = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) stop.abort();
+    });
+    const keepalive = setInterval(() => res.write('{"type":"keepalive"}\n'), 15_000);
+    try {
+      const out = service.options.fakeModel ? { draft: fakeDraft(step.target), cost: 0 } : await runStep(service.newModel(), step, inputs, files, stop.signal);
+      log(`  AI step ${id}/${a}: ${Object.keys(out.draft).length} answers${Object.keys(files).length ? `, read ${Object.keys(files).length} files` : ""}; about $${out.cost.toFixed(3)}`);
+      res.write(`${JSON.stringify({ type: "done", ...out })}\n`);
+    } catch (e) {
+      log(`  AI step ${id}/${a}: ${(e as Error).message}`);
+      res.write(`${JSON.stringify({ type: "error", message: (e as Error).message })}\n`);
     }
     clearInterval(keepalive);
     res.end();

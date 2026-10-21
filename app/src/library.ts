@@ -3,6 +3,7 @@
 // demo Autofill button: that's for builders.
 
 import { api, type Process } from "./api.ts";
+import { aiSteps } from "./aistep.ts";
 import { answer, back, run, type FileRef, type Line, type Run } from "./engine.ts";
 import { renderRun } from "./runview.ts";
 import type { Doc } from "./sources.ts";
@@ -86,8 +87,6 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void>; home()
     renderRun(runBox, o.current, {
       question: (block, value) => act(answer(o.notebook, o.current, { block, answer: value })),
       fields: (block, values) => act(answer(o.notebook, o.current, { block, answer: values })),
-      draft: (block, draft) => act(answer(o.notebook, o.current, { block, draft })),
-      fail: (block) => act(answer(o.notebook, o.current, { block, failed: true })),
       restart: () => act([]),
       rewind: (line) => act(o.notebook.slice(0, line)),
       back: () => act(back(o.notebook, o.current)),
@@ -106,7 +105,17 @@ export function mountLibrary(root: HTMLElement): { show(): Promise<void>; home()
     title.textContent = o.process.published!.title;
     crumb.textContent = o.process.published!.title;
     restart.hidden = o.current.used === 0;
+    stepAi(o.current.at);
   }
+
+  // AI steps call the model on the published version, which the server reads itself (aistep.ts).
+  const stepAi = aiSteps({
+    processId: () => open?.process.id ?? "",
+    page: () => undefined,
+    uploads,
+    current: () => open?.current.at,
+    record: (block, outcome) => open && act(answer(open.notebook, open.current, { block, ...outcome })),
+  });
 
   // A process being gone through: where it sits (Processes / its name), its name, then the steps.
   const title = el("h1", { class: "lib-heading" });

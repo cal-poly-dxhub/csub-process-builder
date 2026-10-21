@@ -138,6 +138,19 @@ describe("hospitality", () => {
     expect(r.steps.find((s) => s.block === "exception")).toMatchObject({ text: `The cap for dinner is ${row.value} a person. Pay date: ` });
   });
 
+  test("Back from the step after an AI step goes to the person's last answer, not the AI's", () => {
+    const notebook = upTo([
+      { block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "event", answer: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "draft_purpose", draft: { purpose: "A dinner." } },
+    ]);
+    const r = run(hospitality, notebook);
+    expect(r.at).toMatchObject({ kind: "fields", block: "purpose" });
+    const b = back(notebook, r);
+    expect(b.at(-1)).toEqual({ block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } });
+    expect(run(hospitality, b).at).toMatchObject({ kind: "fields", block: "event" });
+  });
+
   test("under the cap skips the exception", () => {
     const r = run(hospitality, upTo([
       { block: "read_receipt", failed: true },

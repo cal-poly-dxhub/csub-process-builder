@@ -154,3 +154,36 @@ describe("documents, in three calls", () => {
     expect((await call("POST", "/api/processes/student-hire/docs/upload", { name: "../../etc/passwd.md", type: "x", size: 1 })).data.url).toBe("/api/processes/student-hire/docs/passwd.md/bytes");
   });
 });
+
+describe("AI steps in a run", () => {
+  // The reply's last line: one line parses as JSON on its own; with keepalives before it, it doesn't.
+  const last = (data: unknown) => (typeof data === "string" ? JSON.parse(data.trim().split("\n").pop()!) : data);
+  const page = async () => {
+    who = BUILDER;
+    const opened = (await call("GET", "/api/processes/hospitality")).data as unknown as { versions: { version: number }[] };
+    return JSON.parse((await call("GET", `/api/processes/hospitality/v/${opened.versions[0].version}`)).data.json as string);
+  };
+
+  test("staff get the published step, whatever page they send, and only for the step's own answers", async () => {
+    who = STAFF;
+    const r = await call("POST", "/api/processes/hospitality/steps/read_receipt", { json: '{"blocks":[]}', inputs: { receipt: { file: "receipt.pdf" } } });
+    expect(r.status).toBe(200);
+    expect(last(r.data)).toMatchObject({ type: "done", draft: { meal: expect.any(String), headcount: 1, total: 1 } });
+  });
+
+  test("a builder tries the page they're editing; staff can't send one", async () => {
+    const edited = await page();
+    edited.blocks.find((b: { id: string }) => b.id === "read_receipt").id = "read_it";
+    who = BUILDER;
+    expect(last((await call("POST", "/api/processes/hospitality/steps/read_it", { json: JSON.stringify(edited), inputs: {} })).data)).toMatchObject({ type: "done" });
+    who = STAFF;
+    expect((await call("POST", "/api/processes/hospitality/steps/read_it", { json: JSON.stringify(edited), inputs: {} })).status).toBe(404);
+  });
+
+  test("only AI steps, and only on what the caller may see", async () => {
+    who = BUILDER;
+    expect((await call("POST", "/api/processes/hospitality/steps/occasion", { inputs: {} })).status).toBe(404);
+    who = STAFF;
+    expect((await call("POST", "/api/processes/unpublished/steps/read_receipt", { inputs: {} })).status).toBe(403);
+  });
+});

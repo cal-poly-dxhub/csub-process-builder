@@ -355,6 +355,10 @@ export function answer(notebook: Line[], r: Run, line: Line): Line[] {
 }
 
 // The notebook after Back: the last line the run used comes off.
+// Back undoes the person's last answer. AI steps' results since then go with it: left in, the
+// step after would just come back.
 export function back(notebook: Line[], r: Run): Line[] {
-  return notebook.slice(0, Math.max(0, r.used - 1));
+  let n = r.used;
+  while (n > 0 && !("answer" in notebook[n - 1])) n--;
+  return notebook.slice(0, Math.max(0, n - 1));
 }

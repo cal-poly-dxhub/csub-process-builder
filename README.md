@@ -121,6 +121,9 @@ app reads it at synth and checks it there (`infra/lib/config.ts`), so a bad valu
   synth
 - **`ai.thinking`** extended thinking, `true` or `false`. Off by default: in the baseline eval it
   passed every scenario thinking did, several times faster and cheaper
+- **`ai.run_steps`** AI steps in a run, `true` or `false`. On, reaching one sends the answers and
+  files the step names to the model, and its answer fills in the next step for the person to
+  check. Off, the next step starts empty
 - **`api.timeout_minutes`** how long one request may run, up to Lambda's 15. An AI run takes a few
   minutes
 - **`api.memory_mb`** the Lambda's memory

@@ -11,6 +11,7 @@ import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
 import { modify } from "jsonc-parser";
+import { aiSteps } from "./aistep.ts";
 import { acceptDrops, clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
 import { authFor, loadConfig, type Auth } from "./auth.ts";
@@ -171,8 +172,6 @@ function refreshRun() {
   renderRun(runBox, current, {
     question: (block, value) => act(answer(notebook, current!, { block, answer: value })),
     fields: (block, values) => act(answer(notebook, current!, { block, answer: values })),
-    draft: (block, draft) => act(answer(notebook, current!, { block, draft })),
-    fail: (block) => act(answer(notebook, current!, { block, failed: true })),
     restart: () => act([]),
     rewind: (line) => act(notebook.slice(0, line)),
     select: (path) => select(last!.read.rangeOf(path)),
@@ -187,11 +186,21 @@ function refreshRun() {
     },
     samples: demoSamples(),
   });
+  stepAi(current.at);
   renderDetails(details, process, current, notebook);
   ($("#back") as HTMLButtonElement).disabled = current.used === 0;
   where.textContent = describe(current); // shown with ?json only
   highlightPath();
 }
+
+// AI steps call the model on the page being tried, unsaved edits and all (aistep.ts).
+const stepAi = aiSteps({
+  processId: () => processId,
+  page: () => view.state.doc.toString(),
+  uploads,
+  current: () => current?.at,
+  record: (block, outcome) => current && act(answer(notebook, current, { block, ...outcome })),
+});
 
 // Demo only: answers for the Run tab's Autofill button (demo.ts).
 const demoSamples = () => samplesGetter(processId, view.state.doc.toString());

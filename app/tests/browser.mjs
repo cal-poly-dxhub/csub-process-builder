@@ -218,25 +218,38 @@ try {
   check("run: Autofill picks a made-up receipt, without sending the form", (await page.$eval("#f-receipt", (i) => i.files[0]?.name)) === "receipt.pdf" && (await where()) === "Waiting at Fields: Receipt or quote", await where());
   await page.click(".now button.primary");
   await pause(200);
-  check("run: an AI step waits for you to play the model", (await where()) === "Waiting at AI step: Read the receipt", await where());
+  // The AI step runs by itself (the scripted model here): the next step opens filled in, marked.
+  await page.waitForFunction(() => document.querySelectorAll(".now .tag").length === 3, null, { timeout: 10000 }).catch(() => {});
+  const tags = await page.$$eval(".now .tag", (n) => n.length);
+  check("run: an AI step runs by itself and fills in the next step, marked", tags === 3 && (await page.inputValue("#f-headcount")) === "1" && (await page.$$("text=You're the model")).length === 0, `${tags} tags, headcount ${await page.inputValue("#f-headcount")}`);
+  const drafts = await page.$$eval(".drafts tr", (n) => n.map((x) => x.textContent));
+  check("run: drafts shown apart from the answers", drafts.length === 3 && !(await page.$$eval(".answers-now th", (n) => n.map((x) => x.textContent))).includes("total"), drafts.join(" | "));
+  // The person checks it and corrects it. The next AI step fails this time (the server's own error
+  // line, as when Bedrock is down), and the step after it starts empty for the person.
+  const failing = (r) => r.fulfill({ status: 200, contentType: "application/x-ndjson", body: '{"type":"error","message":"Bedrock is down"}\n' });
+  await page.route("**/steps/draft_purpose", failing);
   await page.selectOption("#f-meal", "dinner");
   await page.fill("#f-headcount", "10");
   await page.fill("#f-total", "500");
   await page.click(".now button.primary");
-  await pause(300);
-  const tags = await page.$$eval(".now .tag", (n) => n.length);
-  check("run: its draft prefills the next step, marked", tags === 3 && (await page.inputValue("#f-total")) === "500", String(tags));
-  const drafts = await page.$$eval(".drafts tr", (n) => n.map((x) => x.textContent));
-  check("run: drafts shown apart from the answers", drafts.length === 3 && !(await page.$$eval(".answers-now th", (n) => n.map((x) => x.textContent))).includes("total"), drafts.join(" | "));
-  await page.click(".now button.primary");
+  await page.waitForSelector("#f-purpose", { timeout: 10000 }).catch(() => {});
   await pause(300);
   const said = await page.$$eval(".guide .shown", (n) => n.map((x) => x.textContent));
-  check("run: over the cap shows the exception", said.some((t) => t.includes("over the per-person cap for dinner")));
+  check("run: over the cap shows the exception, and it stays after the AI step", said.some((t) => t.includes("over the per-person cap for dinner")), said.join(" | "));
   const wrap = await page.$$eval(".guide .g-info p, .now h2", (n) => [...new Set(n.map((x) => getComputedStyle(x).whiteSpace))]);
   check("run: text keeps its line breaks", wrap.length === 1 && wrap[0] === "pre-line", wrap.join(" | "));
-  await page.click('.now button:text-is("Fail")');
-  await pause(200);
   check("run: a failed AI step leaves the next step empty", (await page.inputValue("#f-purpose")) === "");
+  // Back goes to the person's last answer, past the AI's. Forward again, and the step runs again.
+  await page.unroute("**/steps/draft_purpose", failing);
+  await page.click("#back");
+  await pause(300);
+  check("run: Back from after an AI step goes to the person's last answer", (await page.isVisible("#f-headcount")) && !(await page.isVisible("#f-purpose")), await where());
+  await page.selectOption("#f-meal", "dinner");
+  await page.fill("#f-headcount", "10");
+  await page.fill("#f-total", "500");
+  await page.click(".now button.primary");
+  await page.waitForFunction(() => document.querySelector("#f-purpose")?.value, null, { timeout: 10000 }).catch(() => {});
+  check("run: the AI step drafts the purpose", (await page.inputValue("#f-purpose")) === "Written by the scripted model", await page.inputValue("#f-purpose"));
   await page.fill("#f-purpose", "Dinner for the visiting review panel.");
   await page.click(".now button.primary");
   await page.waitForSelector(".g-fill button.button");
