@@ -11,6 +11,9 @@ cdk.context.json
 # and they stay out of git.
 .data/
 
+# The office's real process documents and notes, kept next to the code for uploading. Never in git.
+/admin-assistant documentation/
+
 # Environment / secrets
 .env
 .env.*
