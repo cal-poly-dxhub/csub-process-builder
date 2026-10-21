@@ -5,7 +5,7 @@
 
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020";
 import schema from "../process.schema.json" with { type: "json" };
-import { answersOf, environment, problemWith, TEMPLATE } from "./formula.ts";
+import { answersOf, environment, PLAIN_NAME, problemWith, TEMPLATE, valueProblem } from "./formula.ts";
 import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types.ts";
 
 export interface Problem {
@@ -331,14 +331,19 @@ function checkFacts(value: Obj, problems: Problem[]) {
 }
 
 // Every condition parses, uses only answers and facts that exist, and comes out true or false.
-// Every {{name}} in text is an answer or a fact.
+// Every {{name}} in text is an answer or a fact; every other {{...}} is a formula that can run.
 function checkFormulas(value: Obj, problems: Problem[]) {
   const env = environment(value);
   const known = new Set([...answersOf(value).keys(), ...list(value.facts).map((f) => (isObj(f) ? str(f.name) : undefined))]);
   const templates = (text: unknown, path: Path) => {
     if (typeof text !== "string") return;
     for (const m of text.matchAll(TEMPLATE)) {
-      if (!known.has(m[1])) problems.push({ message: `{{${m[1]}}} isn't an answer or a fact`, path, level: "error" });
+      if (PLAIN_NAME.test(m[1])) {
+        if (!known.has(m[1])) problems.push({ message: `{{${m[1]}}} isn't an answer or a fact`, path, level: "error" });
+        continue;
+      }
+      const why = valueProblem(env, m[1]);
+      if (why) problems.push({ message: `{{${m[1]}}} can't be worked out: ${why}`, path, level: "error" });
     }
   };
   list(value.blocks).forEach((b, i) => {

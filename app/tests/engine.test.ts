@@ -127,6 +127,17 @@ describe("hospitality", () => {
     ]);
   });
 
+  test("text shows what a formula in it works out to: the cap, looked up by the answers", () => {
+    const p = copy(hospitality);
+    p.blocks.find((b) => b.id === "exception")!.text = "The cap for {{meal}} is {{cap[funding][meal]}} a person. Pay date: {{nothing_yet}}";
+    const row = p.facts[0].rows.find((x) => x.match[0] === "state" && x.match[1] === "dinner")!;
+    const r = run(p, upTo([
+      { block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "event", answer: { meal: "dinner", headcount: 10, total: 500 } },
+    ]));
+    expect(r.steps.find((s) => s.block === "exception")).toMatchObject({ text: `The cap for dinner is ${row.value} a person. Pay date: ` });
+  });
+
   test("under the cap skips the exception", () => {
     const r = run(hospitality, upTo([
       { block: "read_receipt", failed: true },

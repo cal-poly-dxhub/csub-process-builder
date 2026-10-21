@@ -198,6 +198,12 @@ describe("rules the schema can't express", () => {
     expect(broken((p) => (blocks(p)[4].text = "Over the {{cap}} for {{meal}}, {{max_people}} max."))).toEqual([]);
   });
 
+  test("any other {{...}} in text is a formula that can run, like a table looked up by answers", () => {
+    expect(broken((p) => (blocks(p)[4].text = "The cap is {{cap[funding][meal]}} a person, {{max_people * 2}} for two rooms."))).toEqual([]);
+    expect(broken((p) => (blocks(p)[4].text = "The cap is {{cap[fundng][meal]}}."))).toEqual(["{{cap[fundng][meal]}} can't be worked out: Unknown variable: fundng @ blocks.4.text"]);
+    expect(broken((p) => (blocks(p)[4].text = "The cap is {{cap[funding][}}."))).toEqual(["{{cap[funding][}} can't be worked out: Unexpected token: EOF @ blocks.4.text"]);
+  });
+
   test("blocks nothing leads to are a warning", () => {
     expect(broken((p) => ((blocks(p)[0].options as { to: string }[])[0].to = "signers"))).toEqual([
       "warning: Nothing leads here from the start @ blocks.1",

@@ -219,11 +219,11 @@ export function run(process: unknown, notebook: Line[]): Run {
         const picked = mine && "answer" in mine && typeof mine.answer === "string" ? options.find((o) => o.value === mine.answer) : undefined;
         if (!picked) {
           return result(
-            { ...here, kind: "question", text: fill(str(b.text) ?? "", values()), help: helpOf(b, values()), options, draft: str(drafts[id]), previous: str(answers[id]) },
+            { ...here, kind: "question", text: fill(str(b.text) ?? "", values(), env), help: helpOf(b, values(), env), options, draft: str(drafts[id]), previous: str(answers[id]) },
             line,
           );
         }
-        steps.push({ ...here, kind: "question", text: fill(str(b.text) ?? "", values()), answer: picked.value, label: picked.label, line });
+        steps.push({ ...here, kind: "question", text: fill(str(b.text) ?? "", values(), env), answer: picked.value, label: picked.label, line });
         answers[id] = picked.value;
         delete drafts[id];
         line++;
@@ -250,14 +250,14 @@ export function run(process: unknown, notebook: Line[]): Run {
             if (given?.[f.name] === undefined && drafts[f.name] !== undefined) drafted.push(f.name);
           }
           return result(
-            { ...here, kind: "fields", text: fill(str(b.text) ?? "", values()), help: helpOf(b, values()), fields, prefill, drafted, errors: read?.errors ?? {} },
+            { ...here, kind: "fields", text: fill(str(b.text) ?? "", values(), env), help: helpOf(b, values(), env), fields, prefill, drafted, errors: read?.errors ?? {} },
             line,
           );
         }
         steps.push({
           ...here,
           kind: "fields",
-          text: fill(str(b.text) ?? "", values()),
+          text: fill(str(b.text) ?? "", values(), env),
           answer: fields.filter((f) => f.name in read.values).map((f) => ({ label: f.label, value: read.values[f.name] })),
           line,
         });
@@ -320,16 +320,16 @@ export function run(process: unknown, notebook: Line[]): Run {
       case "link":
       case "fill_form": {
         const v = values();
-        const text = fill(str(b.text) ?? "", v);
+        const text = fill(str(b.text) ?? "", v, env);
         if (b.type === "info") steps.push({ ...here, kind: "info", text });
         if (b.type === "card") {
-          const rows = list(b.rows).filter(isObj).map((r) => ({ who: fill(str(r.who) ?? "", v), what: fill(str(r.what) ?? "", v) }));
+          const rows = list(b.rows).filter(isObj).map((r) => ({ who: fill(str(r.who) ?? "", v, env), what: fill(str(r.what) ?? "", v, env) }));
           steps.push({ ...here, kind: "card", text, rows, yours: typeof b.yours === "number" ? b.yours : rows.length });
         }
         if (b.type === "file") steps.push({ ...here, kind: "file", text, file: str(b.file) ?? "" });
         if (b.type === "link") steps.push({ ...here, kind: "link", text, url: str(b.url) ?? "" });
         if (b.type === "fill_form") {
-          const map = list(b.map).filter(isObj).map((m) => ({ field: str(m.field) ?? "", value: fill(str(m.value) ?? "", v) }));
+          const map = list(b.map).filter(isObj).map((m) => ({ field: str(m.field) ?? "", value: fill(str(m.value) ?? "", v, env) }));
           steps.push({ ...here, kind: "fill", text, file: str(b.file) ?? "", values: map });
         }
         if (!list(b.arrows).length) return result({ ...here, kind: "end" }, line);
@@ -344,8 +344,8 @@ export function run(process: unknown, notebook: Line[]): Run {
   }
 }
 
-function helpOf(b: Obj, values: Record<string, unknown>): string | undefined {
-  return typeof b.help === "string" ? fill(b.help, values) : undefined;
+function helpOf(b: Obj, values: Record<string, unknown>, env: Environment | undefined): string | undefined {
+  return typeof b.help === "string" ? fill(b.help, values, env) : undefined;
 }
 
 // The notebook after the person answers where the run is waiting. Lines the replay couldn't use

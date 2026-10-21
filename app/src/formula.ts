@@ -150,15 +150,37 @@ function firstLine(e: unknown): string {
   return message.split("\n")[0];
 }
 
-// "{{total}}" in text becomes the answer or fact. A file shows its name.
-export const TEMPLATE = /\{\{\s*(\w+)\s*\}\}/g;
+// "{{total}}" in text becomes the answer or fact; "{{due[period]}}", any formula an arrow could
+// use, becomes what it works out to. A file shows its name; something not answered yet, nothing.
+export const TEMPLATE = /\{\{\s*([^{}]+?)\s*\}\}/g;
+export const PLAIN_NAME = /^\w+$/;
 
-export function fill(text: string, values: Record<string, unknown>): string {
-  return text.replace(TEMPLATE, (_, name: string) => show(values[name]));
+export function fill(text: string, values: Record<string, unknown>, env?: Environment): string {
+  return text.replace(TEMPLATE, (whole, inside: string) => {
+    if (PLAIN_NAME.test(inside)) return show(values[inside]);
+    if (!env) return whole;
+    try {
+      return show(env.evaluate(inside, values));
+    } catch {
+      return "";
+    }
+  });
+}
+
+// Why a formula in text can't be shown, or undefined if it can. Unlike a condition, it can come
+// out as anything.
+export function valueProblem(env: Environment, formula: string): string | undefined {
+  let result;
+  try {
+    result = env.check(formula);
+  } catch (e) {
+    return firstLine(e);
+  }
+  return result.valid ? undefined : firstLine(result.error);
 }
 
 export function show(value: unknown): string {
-  if (value === undefined || value === null) return "";
+  if (value === undefined || value === null || value instanceof Map) return "";
   if (isObj(value) && typeof value.file === "string") return value.file;
   return String(value);
 }
