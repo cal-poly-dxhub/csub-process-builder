@@ -41,7 +41,7 @@ The page, `src/`:
 | `files.ts` | Fills PDFs in the browser |
 | `aiview.ts` | The Process Assistant, the Build screen's left side |
 | `aistep.ts` | AI steps in a run: one call each time a step is reached, its files sent along, the result recorded as a draft |
-| `library.ts` | The Processes screen: the published processes, a search, and going through one |
+| `library.ts` | The Processes screen: the published processes as a list or a grid, a search, and going through one |
 | `people.ts` | Settings, for builders: People, who can sign in, and inviting someone |
 | `auth.ts`, `gate.ts` | Sign-in: the page talks to Cognito itself (SRP), and the sign-in, new-password and forgot-password screens |
 | `api.ts` | The page's calls to the server, with the sign-in token |
@@ -127,8 +127,9 @@ local work), with everything filed under its process id (`docs/platform.drawio`,
 | student-hire | `doc#form-105.pdf` | A document's record: size, fingerprint, PDF fields. The file is in the documents bucket, or `.data/docs/` locally |
 
 Opening a process is one query. The `processes` index holds only the `process` rows, so the list
-is one query too. Versions never change: Save makes a new one, and going back is opening an old one
-and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
+is one query too. Versions never change: an edit is saved as a new one when the builder closes the
+box editor or moves on (main.ts, `flush`), and Restore saves an old one again as the newest. Publish
+marks a version as the one the Processes tab runs; `/api/published`
 lists those. Who saved or published is the signed-in person's email; locally, with no sign-in, it's
 `ADMIN_ASSISTANT_USER` (default "Local user").
 

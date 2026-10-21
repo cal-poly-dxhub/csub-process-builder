@@ -8,7 +8,7 @@
 </head>
 <body>
   <header class="top">
-    <button id="home" type="button" class="brand" title="Home">CSUB Admin Assistant</button>
+    <button id="home" type="button" class="brand" title="Home">CSUB<span class="brand-long"> Admin Assistant</span></button>
     <nav class="screens" role="tablist">
       <button type="button" role="tab" class="screen-tab" data-screen="processes">Processes</button>
       <button type="button" role="tab" class="screen-tab builders-only" data-screen="build">Build</button>
@@ -36,7 +36,6 @@
           <div class="menu-view" data-view="main">
             <p class="menu-head">This process</p>
             <button id="rename-open" type="button" class="menu-row">Rename</button>
-            <button id="unpublish" type="button" class="menu-row" hidden>Unpublish</button>
             <button id="delete-process" type="button" class="menu-row danger">Delete</button>
             <div class="menu-sep"></div>
             <p class="menu-head">Switch to</p>
@@ -64,12 +63,17 @@
         </div>
       </div>
       <span id="notice" class="notice" role="alert"></span>
+      <!-- Publish never moves. It opens the choices about what staff see; Restore joins it while
+           an older version is open. -->
       <div class="head-actions">
-        <button id="latest" type="button">Back to latest</button>
-        <button id="discard" type="button" title="Put back the version you opened">Discard</button>
-        <button id="save" type="button" class="primary">Save</button>
-        <button id="restore" type="button" class="primary">Restore</button>
-        <button id="publish" type="button" class="primary">Publish</button>
+        <button id="restore" type="button" hidden>Restore</button>
+        <div class="pop">
+          <button id="publish-button" type="button" aria-haspopup="true" aria-expanded="false">Publish<span class="chev" aria-hidden="true"></span></button>
+          <div id="publish-menu" class="menu publish-menu" hidden>
+            <button id="publish" type="button" class="primary">Publish</button>
+            <button id="unpublish" type="button" class="menu-row">Unpublish</button>
+          </div>
+        </div>
       </div>
     </header>
     <section class="pane left">
@@ -122,7 +126,7 @@
             <span id="zoom-level" class="zoom-level">100%</span>
             <button id="zoom-in" type="button" title="Zoom in" aria-label="Zoom in"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button>
             <span class="zoom-sep" aria-hidden="true"></span>
-            <button id="fit" type="button" title="Fit the diagram to the panel" aria-label="Fit to the panel"><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></svg></button>
+            <button id="expand" type="button" title="Open the diagram large" aria-label="Open the diagram large" aria-pressed="false"><svg class="to-large" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg><svg class="to-small" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 14h6v6M20 10h-6V4M14 10l7-7M3 21l7-7"/></svg></button>
           </div>
           <p class="zoom-hint">Drag to move around. Click a box to change its text.</p>
         </div>

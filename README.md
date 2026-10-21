@@ -138,10 +138,12 @@ seconds), and the 20 MB limit on a document.
 **Building a process.** Sign in as a builder and open Build. Start a process from New process in
 the menu under the process's name, add the office's documents under the Process Assistant, and
 ask it to draft the process. The diagram updates as it works: click a box to change its text,
-and try it on Run. Save keeps a version and the clock beside the name lists them; Publish puts one
-on the Processes screen.
+and try it on Run. Changes save themselves as new versions when you close a box or move on, and
+the clock beside the name lists them. Publish, at the right, puts a version on the Processes screen
+or takes it off.
 
-**Going through a process.** Processes, the home screen, lists what's published. Pick one and it
+**Going through a process.** Processes, the home screen, lists what's published, as a list or a
+grid. Pick one and it
 goes a step at a time: what to fill in, who signs, and what happens next, with the forms filled
 in from the answers.
 

@@ -72,6 +72,19 @@ try {
   const versionNames = () => page.$$eval("#history-list .menu-item", (o) => o.map((x) => x.dataset.label));
   const state = () => page.textContent("#state");
   const openId = () => page.getAttribute("#process-button", "data-id");
+  // Publish, always in the same place, opens the choices about what staff see.
+  const panel = async () => {
+    await page.click("#publish-button");
+    const items = await page.$$eval("#publish-menu button", (b) => b.filter((x) => !x.hidden).map((x) => x.textContent));
+    await page.keyboard.press("Escape");
+    return items.join(" | ");
+  };
+  const publish = async () => {
+    await page.click("#publish-button");
+    await page.click("#publish");
+    await pause(600);
+  };
+  const headButtons = () => page.$$eval("#restore, #publish-button", (b) => b.filter((x) => !x.hidden).map((x) => x.textContent).join(" | "));
   let dialogAnswer = "";
   await page.goto(`${URL}?json`);
   await page.evaluate(() => localStorage.clear());
@@ -152,16 +165,19 @@ try {
   check("broken JSON: boxes still there", (await page.$$eval(".node", (n) => n.length)) === 15);
   await page.screenshot({ path: path.join(OUT, "5-broken.png") });
 
-  // Reload: what was typed is kept. Reset puts the example back.
+  // Reload: what was typed is kept. Broken JSON can't be saved, so it waits; typing it back as it
+  // was leaves nothing to save.
   await page.reload();
   await page.waitForSelector(".cm-content");
   await pause(800);
   check("reload keeps the edit", (await page.textContent("#status")) === "Broken JSON: fix it to redraw", await page.textContent("#status"));
   check("reload keeps the process", (await openId()) === "hospitality");
-  check("reload says there are unsaved changes", (await state()) === "Unsaved changes to version 1", await state());
-  await page.click("#discard");
+  check("reload: broken JSON isn't saved, it waits as an edit", (await state()) === "Editing version 1" && (await versionNames()).length === 1, await state());
+  await page.click(".cm-content");
+  await page.keyboard.press("ControlOrMeta+A");
+  await page.keyboard.insertText(text);
   await pause(800);
-  check("reset puts the example back", (await page.textContent("#status")) === "13 blocks", await page.textContent("#status"));
+  check("typed back as it was: the example, nothing to save", (await page.textContent("#status")) === "13 blocks" && (await state()) === "Version 1, published", `${await page.textContent("#status")} | ${await state()}`);
 
   // Zoom with the wheel; the zoom survives a redraw.
   const before = await page.$eval("#viewport", (g) => g.getAttribute("transform"));
@@ -176,7 +192,6 @@ try {
   await pause(800);
   check("zoom kept across a redraw", (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) === after);
   const level = () => page.textContent("#zoom-level");
-  await page.click("#fit");
   const fitted = await level();
   await page.click("#zoom-in");
   const zoomedIn = await level();
@@ -185,7 +200,29 @@ try {
   const zoomedOut = await level();
   check("the zoom buttons, and the level between them", parseInt(zoomedIn) > parseInt(fitted) && parseInt(zoomedOut) < parseInt(fitted), `${fitted} -> ${zoomedIn} -> ${zoomedOut}`);
   check("how to use the diagram, under the zoom", (await page.textContent(".zoom-hint")) === "Drag to move around. Click a box to change its text.");
-  await page.click("#fit");
+
+  // The corner button opens the diagram large, over the page, which shows dimmed around it. A box
+  // opens its editor there; Esc closes that, then the large diagram, back to the view it had.
+  await page.click(".cm-content");
+  await page.keyboard.press("ControlOrMeta+Z"); // the space typed above
+  await pause(500);
+  const small = await page.$eval("#viewport", (g) => g.getAttribute("transform"));
+  await page.click("#expand");
+  await pause(300);
+  const large = await page.$eval(".stage", (s) => s.getBoundingClientRect().toJSON());
+  check("large: the diagram over most of the window, the page dimmed behind", large.width > 1500 && large.height > 920 && large.x > 30 && (await page.isVisible(".stage-backdrop")), JSON.stringify(large));
+  check("large: fitted to the bigger space", (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) !== small);
+  await page.screenshot({ path: path.join(OUT, "5b-large.png") });
+  await page.click('.node[data-block="2"]');
+  await pause(300);
+  check("large: a box opens its editor in it", (await page.isVisible("#inspector")) && (await page.$eval("#inspector", (i) => i.closest(".stage.expanded") !== null)));
+  await page.keyboard.press("Escape");
+  await pause(200);
+  check("large: Esc closes the editor first", !(await page.isVisible("#inspector")) && (await page.$eval(".stage", (s) => s.classList.contains("expanded"))));
+  await page.keyboard.press("Escape");
+  await pause(200);
+  check("large: Esc again puts it back, as it was", !(await page.$eval(".stage", (s) => s.classList.contains("expanded"))) && !(await page.isVisible(".stage-backdrop")) && (await page.$eval("#viewport", (g) => g.getAttribute("transform"))) === small);
+  check("large: closing a box that wasn't changed saves nothing", (await versionNames()).length === 1 && (await state()) === "Version 1, published", await state());
 
   // The Run tab: a whole hospitality run, the way a person goes through it.
   const where = () => page.textContent("#where");
@@ -296,34 +333,35 @@ try {
   check("diagram: the run's path and where it is", taken >= 8 && currentBox.length === 1 && currentBox[0] === "Info: Done", `${taken} arrows, at ${currentBox.join("")}`);
   await page.screenshot({ path: path.join(OUT, "7-run-path.png") });
 
-  // The catalog: versions, going back, status, a new process.
+  // The catalog: edits save themselves, versions, going back, status, a new process. Nobody saves;
+  // Publish is one button that never moves, with the choices in its panel.
   await page.click('.tab[data-tab="diagram"]');
   await replace('"title": "Who approves",', '"title": "Who approves it",');
-  check("catalog: an edit shows as unsaved, with Save and Discard", (await state()) === "Unsaved changes to version 1" && (await page.getAttribute("#save", "title")) === "Saves it as v2" && (await page.isVisible("#discard")), await state());
-  check("publish: not offered while there are unsaved changes", !(await page.isVisible("#publish")));
-  await page.click("#save");
-  await pause(500);
-  check("catalog: Save makes v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · Saved from the editor", "v1 · published · Hand-written example"]), (await versionNames()).join(" | "));
-  check("catalog: nothing unsaved after saving", !(await state()).startsWith("Unsaved") && !(await page.isVisible("#save")), await state());
+  check("catalog: an edit shows as being edited, with no Save or Discard", (await state()) === "Editing version 1" && !(await page.$("#save")) && !(await page.$("#discard")) && (await versionNames()).length === 1 && (await headButtons()) === "Publish", `${await state()} | ${await headButtons()}`);
+  check("publish: while editing, the panel publishes the changes as the next version, or unpublishes what staff see", (await panel()) === "Publish current version (v2) | Unpublish v1", await panel());
+  await pick("student-hire");
+  await pause(700);
+  await pick("hospitality");
+  await pause(700);
+  check("catalog: leaving the process saved the edit as v2", JSON.stringify(await versionNames()) === JSON.stringify(["v2 · Saved from the editor", "v1 · published · Hand-written example"]), (await versionNames()).join(" | "));
   const showBoxes = () => page.$$eval(".node.show", (n) => n.map((x) => x.textContent));
   check("catalog: the diagram shows v2", (await showBoxes()).includes("Card: Who approves it"));
-  check("publish: the examples start published at v1, and v2 can be", (await page.textContent("#publish")) === "Publish v2" && (await page.isVisible("#publish")) && (await state()) === "Version 2, not published, staff see version 1", await state());
-  await page.click("#publish");
-  await pause(500);
-  check("publish: v2 is the published one", (await versionNames())[0] === "v2 · published · Saved from the editor" && (await versionNames())[1] === "v1 · Hand-written example" && (await state()) === "Version 2, published" && !(await page.isVisible("#publish")), (await versionNames()).join(" | "));
+  check("publish: the examples start published at v1, and v2 can be", (await panel()) === "Publish current version (v2) | Unpublish v1" && (await state()) === "Version 2, not published, staff see version 1" && (await page.$eval("#publish-button", (b) => b.classList.contains("primary"))), `${await state()} | ${await panel()}`);
+  await publish();
+  check("publish: v2 is the published one; the panel can take it off", (await versionNames())[0] === "v2 · published · Saved from the editor" && (await versionNames())[1] === "v1 · Hand-written example" && (await state()) === "Version 2, published" && (await panel()) === "Unpublish v2" && !(await page.$eval("#publish-button", (b) => b.classList.contains("primary"))), `${(await versionNames()).join(" | ")} | ${await panel()}`);
   const live = await page.evaluate(() => fetch("/api/published").then((r) => r.json()));
   check("publish: the published list has both examples, this one at v2", JSON.stringify(live.map((p) => [p.published.title, p.published.version])) === JSON.stringify([["Food for a department event", 2], ["Hire a student assistant", 1]]), JSON.stringify(live.map((p) => [p.id, p.published.version])));
   await pickVersion(1);
   await pause(700);
-  check("catalog: opening v1 shows v1, with Restore", (await showBoxes()).includes("Card: Who approves") && (await state()) === "Viewing version 1, an older one, staff see version 2" && (await page.textContent("#restore")) === "Restore v1", await state());
+  check("catalog: opening v1 shows v1, with Restore", (await showBoxes()).includes("Card: Who approves") && (await state()) === "Viewing version 1 of 2, staff see version 2" && (await headButtons()) === "Restore v1 | Publish", `${await state()} | ${await headButtons()}`);
+  check("publish: an older version can be published from the panel, to go back to it", (await panel()) === "Publish this version (v1) | Unpublish v2", await panel());
   await page.click("#restore");
   await pause(500);
   check("catalog: saving v1 unchanged brings it back as v3", (await versionNames())[0] === "v3 · Brought back v1" && (await showBoxes()).includes("Card: Who approves"), (await versionNames())[0]);
   await replace(text.replace('"title": "Who approves",', '"title": "Approvals",'));
-  dialogAnswer = "";
   await pickVersion(2);
-  await pause(700);
-  check("catalog: switching versions asks before dropping unsaved changes", (await showBoxes()).includes("Card: Who approves it"));
+  await pause(900);
+  check("catalog: switching versions saves the edit first, as v4", (await versionNames())[0] === "v4 · Saved from the editor" && (await showBoxes()).includes("Card: Who approves it") && (await state()) === "Viewing version 2 of 4, published", `${(await versionNames())[0]} | ${await state()}`);
   dialogAnswer = "Travel claim";
   await page.click("#process-button");
   await page.click("#new");
@@ -383,10 +421,10 @@ try {
   const stateBefore = await state();
   const during = await page.evaluate(() => {
     document.querySelector(".ai-send").click();
-    const shown = [...document.querySelectorAll(".head-actions button")].filter((b) => !b.hidden && b.offsetParent !== null).length;
-    return [document.querySelector("#state").textContent, shown];
+    const shown = [...document.querySelectorAll("#restore")].filter((b) => !b.hidden).length;
+    return [document.querySelector("#state").textContent, shown, document.querySelector("#publish-button").disabled];
   });
-  check("ai: while it works, the status stays put and the buttons wait", during[0] === stateBefore && during[1] === 0, `${during[0]} | ${during[1]} buttons`);
+  check("ai: while it works, the status stays put and Publish waits", during[0] === stateBefore && during[1] === 0 && during[2] === true, `${during[0]} | ${during[1]} buttons | publish off: ${during[2]}`);
   await page.waitForSelector(".ai-outcome", { timeout: 15000 });
   await pause(800);
   const outcome = await page.textContent(".ai-outcome");
@@ -407,7 +445,7 @@ try {
   // The title wraps onto two lines in the oval; SVG text joins them without a space.
   const oval = await page.$$eval('.node[data-node="start"] tspan', (t) => t.map((x) => x.textContent).join(" "));
   check("ai: the diagram shows the AI's page", oval === "Food for a department event (AI draft)", oval);
-  check("ai: nothing unsaved after", !(await state()).startsWith("Unsaved"), await state());
+  check("ai: nothing left to save after", !(await state()).startsWith("Editing"), await state());
   await pause(300);
   await page.screenshot({ path: path.join(OUT, "8-ai-reply.png"), clip: { x: 0, y: 150, width: 640, height: 420 } });
 
@@ -469,7 +507,7 @@ try {
   await pause(800);
   const texts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
   check("edit: the diagram follows", texts.includes("Question: How it's paid for"), texts.join(" | "));
-  check("edit: it's an unsaved change", (await state()) === "Unsaved changes to version 1", await state());
+  check("edit: it's being edited, not saved yet", (await state()) === "Editing version 1" && (await versionNames()).length === 1, await state());
   check("edit: what you typed stays put while the diagram redraws", (await page.inputValue(field(["blocks", 3, "title"]))) === "How it's paid for" && (await page.evaluate(() => document.activeElement?.dataset.path)) === JSON.stringify(["blocks", 3, "title"]));
   await page.fill(field(["blocks", 3, "help"]), "");
   await pause(500);
@@ -487,23 +525,23 @@ try {
   const focused = await page.evaluate(() => [document.activeElement?.dataset.path, document.activeElement?.value]);
   check("edit: clicking an arrow goes to its label", focused[1] === "over 20 hours" && focused[0].endsWith(',"label"]'), focused.join(" | "));
   await page.keyboard.press("Escape");
+  await pause(600);
   check("edit: Esc closes it", !(await page.isVisible("#inspector")) && (await page.$$(".node.active")).length === 0);
+  const saved = await versionNames();
+  check("edit: closing it saves the changes as v2", saved[0] === "v2 · Saved from the editor" && (await state()) === "Version 2, not published, staff see version 1", `${saved.join(" | ")} | ${await state()}`);
 
   // The title oval: the process's own text.
   await boxAt('.node[data-node="start"]');
   check("edit: the title oval edits the process", (await page.textContent(".insp-kind")) === "Process" && (await page.inputValue(field(["title"]))) === "Hire a student assistant" && (await page.$$(`${field(["examples", 0])}`)).length === 1);
   await page.keyboard.press("Escape");
+  await pause(300);
+  check("edit: closing a box with nothing changed saves nothing", (await versionNames()).length === 2);
 
-  await page.click("#save");
-  await pause(500);
-  const saved = await versionNames();
-  check("edit: Save keeps it as v2", saved[0] === "v2 · Saved from the editor", saved.join(" | "));
-  await page.click("#publish");
-  await pause(500);
-  check("header: published and up to date, nothing to click", (await state()) === "Version 2, published" && (await page.$$(".head-actions button:visible")).length === 0, await state());
+  await publish();
+  check("header: published and up to date, just Publish, plain, to unpublish from", (await state()) === "Version 2, published" && (await headButtons()) === "Publish" && (await panel()) === "Unpublish v2", `${await state()} | ${await headButtons()}`);
   await page.click("#process-button");
   const rows = await page.$$eval('[data-view="main"] :is(.menu-head, .menu-row)', (n) => n.map((x) => x.textContent));
-  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Unpublish | Delete | Switch to", rows.join(" | "));
+  check("menu: this process's actions first, then switching", rows.join(" | ") === "This process | Rename | Delete | Switch to", rows.join(" | "));
   await page.keyboard.press("Escape");
   await page.click("#history-button");
   const meta = await page.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent));
@@ -529,16 +567,18 @@ try {
   check("rename: History says so", (await versionNames())[0] === 'v3 · Renamed to "Hire a student worker"', (await versionNames())[0]);
   const staffSee = await page.evaluate(async () => (await (await fetch("/api/published")).json()).map((p) => `${p.published.title} v${p.published.version}`));
   check("rename: staff see the new name straight away, on the version they had", staffSee.includes("Hire a student worker v2"), staffSee.join(" | "));
-  await boxAt('.node[data-node="start"]');
-  await page.fill(field(["title"]), "Something else");
+  await boxAt('.node[data-block="7"]');
+  await page.fill(field(["blocks", 7, "title"]), "The department's part");
   await pause(600);
-  await page.keyboard.press("Escape");
   await page.click("#process-button");
   await page.click("#rename-open");
-  check("rename: waits while there are unsaved changes", (await page.isDisabled("#rename-input")) && (await page.textContent("#rename-note")) === "Save or discard your changes first.");
+  check("rename: says what staff see", (await page.textContent("#rename-note")) === "If it's published, staff see the new name straight away.");
+  await page.fill("#rename-input", "Hire a student aide");
+  await page.click("#rename");
+  await pause(1000);
+  const renamed = await versionNames();
+  check("rename: edits are saved first, so the renamed version has them", renamed[0] === 'v5 · Renamed to "Hire a student aide"' && renamed[1] === "v4 · Saved from the editor" && (await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent))).includes("Fields: The department's part"), renamed.slice(0, 2).join(" | "));
   await page.keyboard.press("Escape");
-  await page.click("#discard");
-  await pause(400);
   await pickVersion(1);
   await pause(700);
   await page.click("#process-button");
@@ -547,20 +587,18 @@ try {
   await page.click("#rename");
   await pause(800);
   const boxTexts = await page.$$eval(".node .box-text", (t) => t.map((x) => x.textContent));
-  check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 4, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for"), `${await state()} | ${boxTexts.join(" | ")}`);
+  check("rename: from an older version, renames the newest and keeps its changes", (await page.textContent("#process-title")) === "Hire a student helper" && (await state()) === "Version 6, not published, staff see version 2" && boxTexts.includes("Question: How it's paid for") && boxTexts.includes("Fields: The department's part"), `${await state()} | ${boxTexts.join(" | ")}`);
 
-  // Unpublish: off the Processes screen, every version kept; then published again for the checks below.
-  await page.click("#process-button");
-  check("unpublish: offered while it's published", await page.isVisible("#unpublish"));
+  // Unpublish, from the Publish panel: off the Processes screen, every version kept; then published
+  // again for the checks below.
+  check("unpublish: in the Publish panel, under publishing what's open", (await panel()) === "Publish current version (v6) | Unpublish v2", await panel());
+  await page.click("#publish-button");
   await page.click("#unpublish");
   await pause(700);
   const stillListed = await page.evaluate(async () => (await (await fetch("/api/published")).json()).map((p) => p.id));
-  check("unpublish: off the Processes screen, with Publish offered again", !stillListed.includes("student-hire") && (await state()) === "Version 4, not published" && (await page.isVisible("#publish")), `${stillListed.join(" | ")} | ${await state()}`);
-  await page.click("#process-button");
-  check("unpublish: not offered when nothing is published", !(await page.isVisible("#unpublish")));
-  await page.keyboard.press("Escape");
-  await page.click("#publish");
-  await pause(500);
+  check("unpublish: off the Processes screen; the panel offers Publish only", !stillListed.includes("student-hire") && (await state()) === "Version 6, not published" && (await panel()) === "Publish current version (v6)", `${stillListed.join(" | ")} | ${await state()}`);
+  check("unpublish: every version kept", (await versionNames()).length === 6);
+  await publish();
 
   await pick("travel-claim");
   await pause(600);
@@ -577,6 +615,15 @@ try {
   const titles = () => page.$$eval(".lib-title", (n) => n.map((x) => x.textContent));
   check("processes: the published ones, under their latest names", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event", "Hire a student helper"]), (await titles()).join(" | "));
   check("processes: Build is hidden", !(await page.isVisible("#app")));
+  const view = () => page.$eval(".lib-items", (n) => (n.classList.contains("grid") ? "grid" : "list"));
+  check("processes: a list first, a row each with what it's for", (await view()) === "list" && (await page.getAttribute('.lib-views [data-view="list"]', "aria-pressed")) === "true" && (await page.$$eval(".lib-item .lib-desc", (n) => n.length)) === 2);
+  await page.click('.lib-views [data-view="grid"]');
+  check("processes: or a grid", (await view()) === "grid" && (await page.getAttribute('.lib-views [data-view="grid"]', "aria-pressed")) === "true");
+  await page.screenshot({ path: path.join(OUT, "10b-processes-grid.png") });
+  await page.reload();
+  await page.waitForSelector(".lib-item");
+  check("processes: the browser keeps which", (await view()) === "grid");
+  await page.click('.lib-views [data-view="list"]');
   await page.screenshot({ path: path.join(OUT, "10-processes.png") });
   await page.fill(".lib-search", "food event");
   check("processes: search", JSON.stringify(await titles()) === JSON.stringify(["Food for a department event"]), (await titles()).join(" | "));
@@ -673,8 +720,8 @@ try {
   await pause(300);
   await page2.fill(`#inspector [data-path='${JSON.stringify(["blocks", 0, "title"])}']`, "New or continuing hire");
   await pause(800);
-  await page2.click("#save");
-  await pause(500);
+  await page2.click(".insp-close");
+  await pause(800);
   const savedReq = seen.find((r) => r.method === "POST" && r.url.endsWith("/v"));
   check("signed in: a call with a body carries its SHA-256 too", !!savedReq && /^[0-9a-f]{64}$/.test(savedReq.headers["x-amz-content-sha256"] ?? ""), JSON.stringify(savedReq?.headers).slice(0, 160));
   check("signed in: who saved is the signed-in person", (await page2.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent)))[0]?.startsWith("pat.builder@example.edu"), (await page2.$$eval("#history-list .menu-meta", (n) => n.map((x) => x.textContent))).join(" | "));
