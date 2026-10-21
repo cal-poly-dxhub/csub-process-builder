@@ -130,10 +130,16 @@ export function render(root: SVGGElement, placed: Placed, open: ReadonlySet<stri
   root.replaceChildren(defs());
   const edges = el("g", { class: "edges" });
   const nodes = el("g", { class: "nodes" });
-  const popouts = el("g", { class: "popouts" });
   placed.edges.forEach((e) => edges.append(drawEdge(e)));
   placed.nodes.forEach((n) => nodes.append(drawNode(n)));
-  placed.edges.filter((e) => e.box && e.checkLines && open.has(e.id)).forEach((e) => popouts.append(drawChecks(e)));
-  root.append(edges, nodes, popouts);
+  root.append(edges, nodes, el("g", { class: "popouts" }));
+  renderChecks(root, placed, open);
+}
+
+// Only the lists of checks, for one opened or folded. The boxes and arrows stay the same elements:
+// drawn again after a zoom, their text would settle a little differently in some browsers.
+export function renderChecks(root: SVGGElement, placed: Placed, open: ReadonlySet<string>): void {
+  const layer = root.querySelector(".popouts");
+  layer?.replaceChildren(...placed.edges.filter((e) => e.box && e.checkLines && open.has(e.id)).map(drawChecks));
 }
 

@@ -246,8 +246,10 @@ try {
   };
   const boxesAt = () => page.$$eval(".node", (n) => n.map((x) => JSON.stringify(x.getBoundingClientRect())).join());
   const boxesBefore = await boxesAt();
+  await page.$$eval(".node, .edge", (n) => n.forEach((x) => (x.kept = true)));
   await clickAt(".edge.checks .label-bg");
-  check("checks: the list opens over the diagram, and nothing moves", (await boxesAt()) === boxesBefore && (await page.$eval("#viewport", (v) => v.lastElementChild?.classList.contains("popouts") && v.lastElementChild.querySelectorAll(".check").length === 3)));
+  // Not even drawn again: after a zoom, some browsers set new text a little differently.
+  check("checks: the list opens over the diagram, and nothing moves or is drawn again", (await boxesAt()) === boxesBefore && (await page.$$eval(".nodes .node, .edges .edge", (n) => n.every((x) => x.kept))) && (await page.$eval("#viewport", (v) => v.lastElementChild?.classList.contains("popouts") && v.lastElementChild.querySelectorAll(".check").length === 3)));
   const checkList = await page.$$eval(".edge.open .check", (n) => n.map((x) => x.textContent));
   check("checks: a click lists them, each with its formula", JSON.stringify(checkList.map(squash)) === JSON.stringify(["overtheper-personcaptotal/headcount>cap[funding][meal]", "over50peopleheadcount>50", "over$5,000total>5000"]), checkList.join(" | "));
   await page.screenshot({ path: path.join(OUT, "5c-checks.png") });

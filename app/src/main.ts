@@ -26,7 +26,7 @@ import { mountPeople } from "./people.ts";
 import { mountGate } from "./gate.ts";
 import { toDiagram } from "./model.ts";
 import { read, type Range, type Read } from "./read.ts";
-import { render } from "./render.ts";
+import { render, renderChecks } from "./render.ts";
 import { renderRun } from "./runview.ts";
 import { sourceProblems, type Doc } from "./sources.ts";
 import { TYPE_NAME, type BlockType, type Path } from "./types.ts";
@@ -393,13 +393,9 @@ function clicked(target: Element) {
   closeChecks();
 }
 
-// Draw the laid-out diagram again as it is, for a list of checks opened or folded: the list sits
-// over the diagram, so nothing moves.
+// A list of checks opened or folded: it sits over the diagram, so only that layer is drawn again.
 function redraw() {
-  if (!last) return;
-  render(viewport, last.placed, openChecks);
-  highlightPath();
-  followCursor();
+  if (last) renderChecks(viewport, last.placed, openChecks);
 }
 
 function closeChecks(): boolean {
