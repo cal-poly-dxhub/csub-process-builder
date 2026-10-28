@@ -10,6 +10,7 @@ import { check, type Problem } from "../src/check.ts";
 import { read } from "../src/read.ts";
 import { sourceProblems, type Doc, type PdfField } from "../src/sources.ts";
 import type { Path } from "../src/types.ts";
+import { markFields, type Boxes } from "./marks.ts";
 import { SYSTEM } from "./prompt.ts";
 
 // List prices, per million tokens. Bedrock's may differ; shown as an estimate.
@@ -156,21 +157,30 @@ const listed = (lines: string[]) => (lines.length ? lines.map((l) => `- ${l}`).j
 
 // A PDF's fields for the AI: text fields by name; checkboxes, radio buttons and dropdowns with
 // what they take; signatures to leave alone.
-function describeFields(fields: PdfField[]): string {
+function describeFields(fields: PdfField[], boxes?: Boxes): string {
   const of = (t: string) => fields.filter((f) => f.type === t);
+  // On a marked copy, the number on each field's box ("box 7"); for a radio button, on each option.
+  const at = (name: string, value?: string) => {
+    const n = (boxes?.[name] ?? []).filter((b) => value === undefined || b.value === value).map((b) => b.box);
+    return n.length ? ` (box${n.length > 1 ? "es" : ""} ${n.join(", ")})` : "";
+  };
   const lines = [];
-  if (of("text").length) lines.push(`  text: ${of("text").map((f) => `"${f.name}"`).join(", ")}`);
-  for (const f of of("checkbox")) lines.push(`  checkbox "${f.name}": Yes or No`);
-  for (const f of [...of("radio"), ...of("dropdown")]) lines.push(`  ${f.type} "${f.name}": ${(f.options ?? []).map((o) => `"${o}"`).join(" | ")}`);
+  if (of("text").length) lines.push(`  text: ${of("text").map((f) => `"${f.name}"${at(f.name)}`).join(", ")}`);
+  for (const f of of("checkbox")) lines.push(`  checkbox "${f.name}"${at(f.name)}: Yes or No`);
+  for (const f of of("radio")) lines.push(`  radio "${f.name}": ${(f.options ?? []).map((o) => `"${o}"${at(f.name, o)}`).join(" | ")}`);
+  for (const f of of("dropdown")) lines.push(`  dropdown "${f.name}"${at(f.name)}: ${(f.options ?? []).map((o) => `"${o}"`).join(" | ")}`);
   const leave = [...of("signature"), ...of("other")];
-  if (leave.length) lines.push(`  signatures and buttons, never filled: ${leave.map((f) => `"${f.name}"`).join(", ")}`);
+  if (leave.length) lines.push(`  signatures and buttons, never filled: ${leave.map((f) => `"${f.name}"${at(f.name)}`).join(", ")}`);
   return lines.join("\n");
 }
 
-function describeDocs(docs: Doc[]): string {
+function describeDocs(docs: { doc: Doc; boxes?: Boxes }[]): string {
   if (!docs.length) return "None yet.";
   return docs
-    .map((d) => `- ${d.name}: ${d.type === "application/pdf" ? (d.fields ? `a PDF with form fields:\n${describeFields(d.fields)}` : "a PDF with no form fields") : "a text document"}`)
+    .map(({ doc: d, boxes }) => {
+      const pdf = d.fields ? `a PDF with form fields${boxes ? ", each numbered in red at its box on the page" : ""}:\n${describeFields(d.fields, boxes)}` : "a PDF with no form fields";
+      return `- ${d.name}: ${d.type === "application/pdf" ? pdf : "a text document"}`;
+    })
     .join("\n");
 }
 
@@ -179,7 +189,21 @@ export interface Input {
   json: string;
   request: string;
   history?: { request: string; reply: string }[]; // earlier in this conversation, oldest first
-  docs: { doc: Doc; bytes: Buffer }[];
+  docs: { doc: Doc; bytes: Buffer; boxes?: Boxes }[]; // boxes: sent as a marked copy (marks.ts)
+}
+
+// A PDF with form fields goes to the model as a copy with a number on each field's box
+// (marks.ts), and its field list says which number is which, so it can tell which field is which.
+// The original stays as it is.
+export async function withMarks(input: Input): Promise<Input> {
+  const docs = await Promise.all(
+    input.docs.map(async (d) => {
+      if (d.doc.type !== "application/pdf" || !d.doc.fields?.length) return d;
+      const marked = await markFields(d.bytes);
+      return marked ? { ...d, bytes: Buffer.from(marked.bytes), boxes: marked.boxes } : d;
+    }),
+  );
+  return { ...input, docs };
 }
 
 // The first message: every document, then the page, its problems, what was said earlier in the
@@ -197,7 +221,7 @@ export function firstMessage(input: Input): Anthropic.MessageParam {
     type: "text",
     text: [
       `The process: ${input.id}`,
-      `Its documents:\n${describeDocs(input.docs.map((d) => d.doc))}`,
+      `Its documents:\n${describeDocs(input.docs)}`,
       `The JSON page now:\n\`\`\`json\n${input.json}\n\`\`\``,
       `Its problems now:\n${listed(now.lines)}`,
       ...(input.history?.length
@@ -212,7 +236,7 @@ export function firstMessage(input: Input): Anthropic.MessageParam {
 export async function* edit(model: Model, input: Input, signal?: AbortSignal, waits: number[] = RETRY_WAITS): AsyncGenerator<Event> {
   const docs = input.docs.map((d) => d.doc);
   const cap = draftCap(input.json, input.request);
-  const messages: Anthropic.MessageParam[] = [firstMessage(input)];
+  const messages: Anthropic.MessageParam[] = [firstMessage(await withMarks(input))];
   const usage: Usage = { input: 0, cacheWrite: 0, cacheRead: 0, output: 0 };
   let page = input.json;
   let rounds = 0;

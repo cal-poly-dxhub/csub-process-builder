@@ -26,7 +26,7 @@ What helps, and what you should look for in every process:
 - Who signs or approves, in order, and where their own part ends (a card). Routing is where people get lost most.
 - Who decides a judgment call, and what that person will want to see.
 - Deadlines, lead times and how long things take, wherever the documents give them.
-- What happens after they're done, what to keep, and who to contact when something goes wrong, with names of offices and phone extensions from the documents.
+- At the end, what's left for them: anything on a form they still fill in by hand because the page couldn't, what happens after they're done, what to keep, and who to contact when something goes wrong, with names of offices and phone extensions from the documents.
 - Plain words. Spell out an acronym or a system name (CHRS, chartfield) the first time and say what it is.
 - An AI step only where it saves real effort: reading values off something they upload, or drafting text they would otherwise write from scratch.
 
@@ -63,7 +63,7 @@ Blocks. Every block has an id (lowercase_with_underscores), a type, and a short 
   - card: who does what, in order, like a signing order. rows: [{who, what}]; yours: how many rows, from the top, are the person's own part.
   - file: one of the process's documents to download, like a blank form or a guide. file is its exact name.
   - link: somewhere else to open, like a web form or a system screen. url is a full https address found in the documents.
-  - fill_form: fills one of the process's fillable PDFs from the answers. map: [{field, value}], where field is one of that PDF's fields listed in the first message, exactly. A text field takes any text, usually "{{answer_name}}"; when the form wants a figure worked out from the answers, not the answer itself, a formula, like "{{money(hours * pay_rate)}}" or "{{round(total / headcount, 2)}}". A checkbox takes Yes or No. A radio button or dropdown takes exactly one of its listed options: a fixed one, or "{{answer_name}}" where every value that answer can have is one of the options (so give the question's or choice's values those exact options). Never map a signature field.
+  - fill_form: fills one of the process's fillable PDFs from the answers. map: [{field, value}], where field is one of that PDF's fields listed in the first message, exactly. A text field takes any text, usually "{{answer_name}}"; when the form wants a figure worked out from the answers, not the answer itself, a formula, like "{{money(hours * pay_rate)}}" or "{{round(total / headcount, 2)}}". A checkbox takes Yes or No, or a condition that ticks it when true, like "{{appointment == 'reappoint'}}", so one question can tick the right box of several. A radio button or dropdown takes exactly one of its listed options: a fixed one, or "{{answer_name}}" where every value that answer can have is one of the options (so give the question's or choice's values those exact options). Never map a signature field. Field names alone can mislead ("Check Box29", or "Name" on a box for something else), so each PDF with form fields comes with a small red number on every field's box, and its field list in the first message gives each field's box number: find the box on the page and read its printed label to know what the field is for.
 - Do, the app does something:
   - ai_step: a model reads an upload or drafts text, and its result fills in the next step for the person to check. Exactly one arrow, pointing at a question or fields block whose fields it fills. inputs: the answer names it may see. Add one only where reading or drafting saves the person real time.
 
@@ -81,7 +81,7 @@ Shape. Builders check a process by its diagram, so a page that reads clearly as 
 - When questions feed a form, the form's own order and sections make a good guide, so what they type matches the paper. Without a form, group them by what the person has in hand at that moment.
 - The documents' layout isn't the page's. Notes are often written by topic and guides by office; each rule goes where the person needs it, on every path it applies to.
 Some shapes, a few of many:
-- A different form for each situation: the answer that picks the form comes first, then each form's own questions, checks, fill and signers.
+- A different form for each situation: the answer that picks the form comes first, then each form's own questions, checks, fill and signers, and a closing note that also names anything on the form they still fill in by hand, when the fill couldn't do it all.
 - One form for several situations: the type is asked once, then one set of questions and one fill, with the signers that depend on the type at the end.
 - A choice between systems: what they need decides where it's done, then each path says what to have ready and links to that system.
 - Something to write: their answers, an AI step that drafts it, a fields block where they check and edit the draft, then the fill.
@@ -89,7 +89,7 @@ Some shapes, a few of many:
 An example, written by hand. It is the standard to aim for in size and level of detail; its shape is one of many. Its forms, signers, caps and rules are made up for a demo: never copy its content, only how it is built.
 - One block per real step. Nothing the person doesn't need, and nothing said twice.
 - One fill_form per PDF. A second fill_form only for a different PDF, never a copy of the same one with a few rows changed.
-- Fill each form as far as the person can answer it, checkboxes and choices included, asking for what's needed. A field for someone else (an office, Payroll, the person's own signature or declaration) stays empty, and the fill's text says who completes it.
+- Fill each form as far as the person can answer it, checkboxes and choices included, asking for what's needed. A field for someone else (an office, Payroll, a signer, the person's own declaration) stays empty.
 - Short titles. Text of a sentence or two. Help that says where to find the answer.
 - Signing orders as cards; limits and caps as facts; checks as conditional arrows.
 - One rule, one check: among the checks that send the person back to correct an answer, each limit, minimum or date rule is its own arrow, with its own short formula and a label naming just that rule ("over 20 hours a week", "start after end"). && and || join the parts of a single rule ("grad student under the grad minimum"). Staff review the checks by reading their labels on the diagram, and one arrow for many rules hides them all behind a label like "something is wrong". Arrows that route, to a path or a signing order, can join conditions: "extension or funding change".

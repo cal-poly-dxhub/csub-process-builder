@@ -4,7 +4,7 @@
 // server (the AI's error list) report exactly the same problems.
 
 import type { Problem } from "./check.ts";
-import { answersOf } from "./formula.ts";
+import { answersOf, environment, problemWith } from "./formula.ts";
 import type { Path } from "./types.ts";
 
 export type FieldType = "text" | "checkbox" | "radio" | "dropdown" | "signature" | "other";
@@ -53,6 +53,7 @@ export function sourceProblems(value: unknown, docs: Doc[]): Problem[] {
   if (!isObj(value)) return problems;
   const byName = new Map(docs.map((d) => [d.name, d]));
   const answers = answersOf(value);
+  let env: ReturnType<typeof environment> | undefined;
   const error = (message: string, path: Path) => problems.push({ message, path, level: "error" });
   list(value.blocks).forEach((b, i) => {
     if (!isObj(b) || (b.type !== "file" && b.type !== "fill_form") || typeof b.file !== "string") return;
@@ -73,9 +74,14 @@ export function sourceProblems(value: unknown, docs: Doc[]): Problem[] {
       }
       if (field.type === "text" || typeof m.value !== "string") return;
       // A checkbox, radio button or dropdown takes only its own values: fixed, or from one answer
-      // whose every possible value is one of them.
+      // whose every possible value is one of them. A checkbox can also take a condition, ticked
+      // when it's true, so one question can tick the right box of several.
       const one = /^\{\{\s*(\w+)\s*\}\}$/.exec(m.value);
-      if (one) {
+      const formula = /^\{\{([^{}]+)\}\}$/.exec(m.value)?.[1];
+      if (field.type === "checkbox" && formula !== undefined && !(one && answers.get(one[1])?.options)) {
+        const why = problemWith((env ??= environment(value)), formula);
+        if (why) error(`"${field.name}" is a checkbox: fill it with Yes or No, or a condition that is true when it's ticked, like {{type == 'new'}}. This one: ${why}`, [...at, "value"]);
+      } else if (one) {
         const possible = answers.get(one[1])?.options;
         if (!possible) {
           return error(`"${field.name}" is a ${field.type}: fill it from a question or a choice whose values are ${choices(field)}, or a fixed value`, [...at, "value"]);

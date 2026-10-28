@@ -31,7 +31,7 @@ The page, `src/`:
 | `check.ts` | Lists every problem: the schema per block type, then the rules below |
 | `formula.ts` | Formulas: the answers and facts they can use, checking and running them |
 | `paths.ts` | Walks every way through a process, as a run would, for formulas that read an answer the run doesn't have yet |
-| `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF |
+| `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF and takes its value (a checkbox can follow a condition, like `{{type == 'new'}}`) |
 | `types.ts` | The block format as TypeScript, kept in step with `process.schema.json` |
 | `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like. Checks to the same block are one "9 checks" arrow that lists them when clicked |
 | `layout.ts` | Sizes boxes and labels to their text, then ELK places them |
@@ -62,6 +62,7 @@ The server, `server/`:
 | `catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
 | `docs.ts` | Each process's document files: the S3 bucket deployed, `.data/docs/<process id>/` locally (not in git) |
 | `agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
+| `marks.ts` | The copy of a fillable PDF the AI sees: a number on every field's box, so a field named "Check Box29" can be matched to its label on the page |
 | `steps.ts` | One AI step of a run: a tool shaped like the next step, and only the answers that fit it |
 | `prompt.ts` | The instructions it works from, with the schema |
 | `model.ts` | Claude on Bedrock, or the scripted fake |
