@@ -200,4 +200,28 @@ describe("readFields", () => {
     });
     expect(readFields(fields, {}).errors).toEqual({ n: "Required", d: "Required", c: "Required", f: "Choose a file" });
   });
+
+  test("a blank optional text, date or choice is '', so a formula can test it; a blank number or file has no value", () => {
+    const optional = fields.map((f) => ({ ...f, required: false }));
+    expect(readFields(optional, { t: " " })).toEqual({ values: { d: "", c: "", t: "" }, errors: {} });
+  });
+
+  test("a check on a blank optional field sends the person to fix it, and the blank isn't listed as an answer", () => {
+    const p = {
+      id: "t", title: "T", start: "kind",
+      blocks: [
+        { id: "kind", type: "question", title: "Kind", text: "Which?", options: [{ label: "Reappointment", value: "reappoint", to: "details" }, { label: "Recruitment", value: "recruit", to: "details" }] },
+        {
+          id: "details", type: "fields", title: "Details", text: "Details", fields: [{ name: "name", label: "Name", type: "text", required: false }],
+          arrows: [{ to: "fix", when: "kind == 'reappoint' && name == ''", label: "name missing" }, { to: "done" }],
+        },
+        { id: "fix", type: "info", title: "Fix", text: "Add the name.", arrows: [{ to: "details" }] },
+        { id: "done", type: "info", title: "Done", text: "Done." },
+      ],
+    };
+    const r = run(p, [{ block: "kind", answer: "reappoint" }, { block: "details", answer: { name: "" } }]);
+    expect(kinds(r)).toEqual(["question:kind", "fields:details", "info:fix"]);
+    expect(r.steps[1]).toMatchObject({ kind: "fields", answer: [] });
+    expect(kinds(run(p, [{ block: "kind", answer: "recruit" }, { block: "details", answer: { name: "" } }]))).toEqual(["question:kind", "fields:details", "info:done"]);
+  });
 });

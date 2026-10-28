@@ -56,6 +56,73 @@ function broken(change: (p: Sample) => void): string[] {
   return check(p).map((x) => `${x.level === "warning" ? "warning: " : ""}${x.message} @ ${x.path.join(".")}`);
 }
 
+// The demo's shape: a new or returning student, one details form for both, the last term asked
+// only of a returning one.
+const hire = (arrows: Record<string, unknown>[], details: Record<string, unknown>[] = []) => ({
+  id: "hire",
+  title: "Hire",
+  start: "prior",
+  blocks: [
+    {
+      id: "prior", type: "question", title: "Worked here before?", text: "Worked here before?",
+      options: [{ label: "No (Form 105)", value: "new", to: "details" }, { label: "Yes (Form 108)", value: "back", to: "last" }],
+    },
+    { id: "last", type: "fields", title: "Last term", text: "Last term", fields: [{ name: "last_period", label: "Last term", type: "text" }], arrows: [{ to: "details" }] },
+    {
+      id: "details", type: "fields", title: "Details", text: "Details",
+      fields: [{ name: "units", label: "Units", type: "number" }, ...details], arrows,
+    },
+    { id: "fix", type: "info", title: "Fix", text: "Fix it.", arrows: [{ to: "details" }] },
+    { id: "elsewhere", type: "info", title: "Elsewhere", text: "Elsewhere.", arrows: [{ to: "done" }] },
+    { id: "done", type: "info", title: "Done", text: "Done." },
+  ],
+});
+const found = (p: unknown) => check(p).filter((x) => x.level === "error").map((x) => `${x.message} @ ${x.path.join(".")}`);
+const reads = (when: string, details?: Record<string, unknown>[]) => found(hire([{ to: "fix", when, label: "x" }, { to: "done" }], details));
+
+describe("formulas read only what the run has by then, whichever way it came", () => {
+  test("an answer one way never asks for stops a run that way", () => {
+    expect(reads("last_period == ''")).toEqual([
+      "Formula: reads \"last_period\", which isn't answered when prior is 'new', so a run that way would stop here. Ask for it on that way too, or test the way first so this formula doesn't read it then @ blocks.2.arrows.0.when",
+    ]);
+  });
+
+  test("testing the way first is fine, on either side of && or ||", () => {
+    expect(reads("prior == 'back' && last_period == ''")).toEqual([]);
+    expect(reads("last_period == '' && prior == 'back'")).toEqual([]);
+    expect(reads("prior == 'new' || last_period == ''")).toEqual([]);
+    expect(reads("prior == 'back' ? last_period == '' : units < 6")).toEqual([]);
+  });
+
+  test("so is an earlier arrow that takes that way elsewhere", () => {
+    const p = hire([{ to: "elsewhere", when: "prior == 'new'", label: "new" }, { to: "fix", when: "last_period == ''", label: "no term" }, { to: "done" }]);
+    expect(found(p)).toEqual([]);
+  });
+
+  test("a test on a typed answer doesn't rule a way out", () => {
+    expect(reads("units < 6 && last_period == ''")).toEqual([
+      "Formula: reads \"last_period\", which isn't answered when prior is 'new', so a run that way would stop here. Ask for it on that way too, or test the way first so this formula doesn't read it then @ blocks.2.arrows.0.when",
+    ]);
+  });
+
+  test("an answer asked only later", () => {
+    const p = hire([{ to: "done" }]);
+    p.start = "details";
+    (p.blocks[2].arrows as Record<string, unknown>[]).unshift({ to: "fix", when: "prior == 'new'", label: "new" });
+    expect(found(p)).toContain(
+      "Formula: reads \"prior\", which isn't answered by this point, so a run would stop here. Ask for it before this arrow @ blocks.2.arrows.0.when",
+    );
+  });
+
+  test("a blank optional text or date is '', so a formula can test it; a blank number can't be", () => {
+    expect(reads("name == ''", [{ name: "name", label: "Name", type: "text", required: false }])).toEqual([]);
+    expect(reads("end != '' && end < '2027-01-01'", [{ name: "end", label: "End", type: "date", required: false }])).toEqual([]);
+    expect(reads("hours > 20", [{ name: "hours", label: "Hours", type: "number", required: false }])).toEqual([
+      "Formula: reads \"hours\", which can be left blank, and a run stops on a blank number. Make it required to test it here @ blocks.2.arrows.0.when",
+    ]);
+  });
+});
+
 describe("passes", () => {
   test("the sample, with every block type", () => expect(check(sample())).toEqual([]));
   test("the student hire example", () => expect(check(studentHire)).toEqual([]));

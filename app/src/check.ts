@@ -3,9 +3,11 @@
 // Each block is checked against the schema for its own type, so a mistake in a question reads
 // as a question's mistake. Then the rules the schema can't express (README.md).
 
+import type { Environment } from "@marcbachmann/cel-js";
 import Ajv2020, { type ErrorObject, type ValidateFunction } from "ajv/dist/2020";
 import schema from "../process.schema.json" with { type: "json" };
 import { answersOf, environment, PLAIN_NAME, problemWith, TEMPLATE, valueProblem } from "./formula.ts";
+import { unansweredReads } from "./paths.ts";
 import { ASK, BLOCK_TYPES, TYPE_NAME, type BlockType, type Path } from "./types.ts";
 
 export interface Problem {
@@ -234,7 +236,10 @@ export function check(value: unknown): Problem[] {
   });
 
   checkFacts(value, problems);
-  checkFormulas(value, problems);
+  const env = environment(value);
+  checkFormulas(value, env, problems);
+  // Every formula reads only answers the run has by then, whichever way it came.
+  for (const p of unansweredReads(value, env)) error(p.message, p.path);
 
   // An AI step only sees answers that exist.
   blocks.forEach((b, i) => {
@@ -332,8 +337,7 @@ function checkFacts(value: Obj, problems: Problem[]) {
 
 // Every condition parses, uses only answers and facts that exist, and comes out true or false.
 // Every {{name}} in text is an answer or a fact; every other {{...}} is a formula that can run.
-function checkFormulas(value: Obj, problems: Problem[]) {
-  const env = environment(value);
+function checkFormulas(value: Obj, env: Environment, problems: Problem[]) {
   const known = new Set([...answersOf(value).keys(), ...list(value.facts).map((f) => (isObj(f) ? str(f.name) : undefined))]);
   const templates = (text: unknown, path: Path) => {
     if (typeof text !== "string") return;

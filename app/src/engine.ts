@@ -111,6 +111,10 @@ export function fieldsOf(b: Obj): FieldSpec[] {
 
 const isFile = (v: unknown): v is FileRef => isObj(v) && typeof v.file === "string";
 
+// A blank optional field of these types is '', so a formula can test it: candidate_name == ''.
+// A blank number or file has no value at all, and a formula that reads it stops the run.
+export const BLANK_IS_EMPTY = ["text", "longtext", "date", "choice"];
+
 // Check what the person typed against the fields. Takes form input (text) or saved values.
 export function readFields(fields: FieldSpec[], input: Record<string, unknown>): { values: Values; errors: Record<string, string> } {
   const values: Values = {};
@@ -120,6 +124,7 @@ export function readFields(fields: FieldSpec[], input: Record<string, unknown>):
     const empty = raw === undefined || raw === null || (typeof raw === "string" && raw.trim() === "");
     if (empty) {
       if (f.required) errors[f.name] = f.type === "file" ? "Choose a file" : "Required";
+      else if (BLANK_IS_EMPTY.includes(f.type)) values[f.name] = "";
       continue;
     }
     if (f.type === "number") {
@@ -258,7 +263,7 @@ export function run(process: unknown, notebook: Line[]): Run {
           ...here,
           kind: "fields",
           text: fill(str(b.text) ?? "", values(), env),
-          answer: fields.filter((f) => f.name in read.values).map((f) => ({ label: f.label, value: read.values[f.name] })),
+          answer: fields.filter((f) => f.name in read.values && read.values[f.name] !== "").map((f) => ({ label: f.label, value: read.values[f.name] })),
           line,
         });
         for (const f of fields) {

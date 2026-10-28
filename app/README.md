@@ -30,6 +30,7 @@ The page, `src/`:
 | `read.ts` | Reads the JSON, keeping where each block sits in the text |
 | `check.ts` | Lists every problem: the schema per block type, then the rules below |
 | `formula.ts` | Formulas: the answers and facts they can use, checking and running them |
+| `paths.ts` | Walks every way through a process, as a run would, for formulas that read an answer the run doesn't have yet |
 | `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF |
 | `types.ts` | The block format as TypeScript, kept in step with `process.schema.json` |
 | `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like. Checks to the same block are one "9 checks" arrow that lists them when clicked |
@@ -116,6 +117,10 @@ written in it, so the checker enforces them:
   row matches real values, and every combination has a row
 - Every formula parses, uses only answers and facts that exist, with the right types, and comes
   out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact
+- Every formula reads only answers the run has by then, whichever way it came (`src/paths.ts`).
+  Testing the way first is fine (`prior == 'back' && last_period == ''`), and so is an earlier
+  arrow that takes that way elsewhere. A blank optional text, date or choice is `''`, so it can be
+  tested; a blank optional number or file has no value, so a formula can't read one
 
 **The catalog.** One DynamoDB table (`admin-assistant` deployed, `admin-assistant-catalog` for
 local work), with everything filed under its process id (`docs/platform.drawio`, page 7):
