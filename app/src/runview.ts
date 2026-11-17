@@ -13,8 +13,6 @@ import { el, shown } from "./ui.ts";
 export interface Handlers {
   question(block: string, value: string): void;
   fields(block: string, values: Values): void;
-  draft(block: string, draft: Values): void;
-  fail(block: string): void;
   restart(): void;
   select(path: Path): void; // show this place in the JSON
   upload(file: File): FileRef;
@@ -41,8 +39,10 @@ type Ask = Extract<Step, { kind: "question" | "fields" | "ai" }>;
 const isAsk = (s: Step): s is Ask => s.kind === "question" || s.kind === "fields" || s.kind === "ai";
 
 export function renderRun(root: HTMLElement, r: Run, on: Handlers): void {
-  const lastAsk = r.steps.map(isAsk).lastIndexOf(true);
-  const fresh = r.steps.slice(lastAsk + 1); // shown since the last answer
+  // New since the person last answered. An AI step's result isn't theirs, so what came before it
+  // (a warning, say) stays in view.
+  const lastAsk = r.steps.map((s) => s.kind === "question" || s.kind === "fields").lastIndexOf(true);
+  const fresh = r.steps.slice(lastAsk + 1);
   const asked = r.steps.filter(isAsk);
   const docs = r.at.kind === "end" ? r.steps.slice(0, lastAsk + 1).filter((s) => s.kind === "file" || s.kind === "fill") : [];
   root.replaceChildren(
@@ -230,7 +230,14 @@ function current(at: At, on: Handlers, n: number, docs: Step[]): HTMLElement {
     case "fields":
       return fieldsForm(at, on, n);
     case "ai":
-      return aiForm(at, on);
+      // The model is working on it (src/aistep.ts); what it returns fills in the next step.
+      return el(
+        "section",
+        { class: "now g-ask", "data-block": at.index },
+        el("p", { class: "g-caption" }, `Step ${n}`),
+        el("h2", {}, at.title),
+        el("p", { class: "ai-now" }, el("span", { class: "spin" }), el("span", {}, "Working on it...")),
+      );
     case "end":
       return el(
         "section",
@@ -360,36 +367,3 @@ function autofill(form: HTMLFormElement, fields: FieldSpec[], on: Handlers, file
   return button;
 }
 
-// The demo has no model yet, so you play it: write what it would return for the next Ask.
-function aiForm(at: Extract<At, { kind: "ai" }>, on: Handlers): HTMLElement {
-  const fields = (at.target.fields ?? []).filter((f) => f.type !== "file").map((f) => ({ ...f, required: false }));
-  const files = new Map<string, FileRef>();
-  const form = el("form", { class: "fields", novalidate: true });
-  const choice: FieldSpec | undefined = at.target.options ? { name: at.target.block, label: "The answer it suggests", type: "choice", required: false, options: at.target.options } : undefined;
-  const all = choice ? [choice] : fields;
-  form.append(
-    ...all.map((f) => el("div", { class: "field" }, el("label", { for: `f-${f.name}` }, f.label), input(f, {}, on, files))),
-    el(
-      "div",
-      { class: "row" },
-      el("button", { type: "submit", class: "primary" }, "Use this as its answer"),
-      el("button", { type: "button", onclick: () => on.fail(at.block) }, "Fail"),
-      autofill(form, all, on, files),
-    ),
-  );
-  form.addEventListener("submit", (e) => {
-    e.preventDefault();
-    const read = readFields(all, collect(form, all, files));
-    on.draft(at.block, read.values);
-  });
-  return el(
-    "section",
-    { class: "now ai", "data-block": at.index },
-    el("p", { class: "kind" }, `AI step: ${at.title}`),
-    el("h2", {}, "You're the model"),
-    el("p", {}, el("strong", {}, "Instructions: "), at.instructions),
-    given(at.inputs),
-    el("p", { class: "muted" }, "Write what it would return. It fills the next step for the person to check. Leave a field empty and the person fills it in."),
-    form,
-  );
-}

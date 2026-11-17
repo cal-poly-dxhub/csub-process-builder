@@ -1,7 +1,7 @@
 // Demo only: made-up answers for a process's forms, behind the Run tab's Autofill button, so a
 // walkthrough doesn't stop to type. A model call of its own, on its own prompt: nothing here
-// touches the process, its JSON, the catalog or the AI that drafts it. Cached by the page's text,
-// so each version costs one call.
+// touches the process, its JSON, the catalog or the AI that drafts it. Kept by the process's form
+// (src/formkey.ts): a change to a field, a rule or a fact makes a new set; rewording doesn't.
 
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
@@ -10,6 +10,7 @@ import type Anthropic from "@anthropic-ai/sdk";
 import { GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { fieldsOf, optionsOf, readFields, type Values } from "../src/engine.ts";
 import { environment, factValues, holds } from "../src/formula.ts";
+import { formKey } from "../src/formkey.ts";
 import { costOf, type Model, type Usage } from "./agent.ts";
 
 export type Samples = Record<string, string>; // field name -> what a person would type
@@ -155,8 +156,8 @@ export async function makeSamples(model: Model, json: string, today: string, sig
   return { ...best!, cost: costOf(usage, model.price) };
 }
 
-// The made-up answers, kept one file per page text: demo-samples/<process id>/<hash>.json, on
-// disk locally or in the documents bucket when deployed.
+// The made-up answers, kept one file per form: demo-samples/<process id>/<hash>.json, on disk
+// locally or in the documents bucket when deployed.
 export interface SampleStoreLike {
   get(id: string, json: string): Promise<Made | undefined>;
   save(id: string, json: string, made: Made): Promise<void>;
@@ -164,7 +165,7 @@ export interface SampleStoreLike {
 
 function fileOf(id: string, json: string): string {
   if (!/^[a-z0-9][a-z0-9-]*$/.test(id)) throw new Error(`Not a process id: "${id}"`);
-  return `${id}/${crypto.createHash("sha256").update(json).digest("hex").slice(0, 32)}.json`;
+  return `${id}/${crypto.createHash("sha256").update(formKey(json)).digest("hex").slice(0, 32)}.json`;
 }
 
 export class SampleStore implements SampleStoreLike {

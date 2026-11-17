@@ -127,6 +127,30 @@ describe("hospitality", () => {
     ]);
   });
 
+  test("text shows what a formula in it works out to: the cap, looked up by the answers", () => {
+    const p = copy(hospitality);
+    p.blocks.find((b) => b.id === "exception")!.text = "The cap for {{meal}} is {{cap[funding][meal]}} a person. Pay date: {{nothing_yet}}";
+    const row = p.facts[0].rows.find((x) => x.match[0] === "state" && x.match[1] === "dinner")!;
+    const r = run(p, upTo([
+      { block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "event", answer: { meal: "dinner", headcount: 10, total: 500 } },
+    ]));
+    expect(r.steps.find((s) => s.block === "exception")).toMatchObject({ text: `The cap for dinner is ${row.value} a person. Pay date: ` });
+  });
+
+  test("Back from the step after an AI step goes to the person's last answer, not the AI's", () => {
+    const notebook = upTo([
+      { block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "event", answer: { meal: "dinner", headcount: 10, total: 500 } },
+      { block: "draft_purpose", draft: { purpose: "A dinner." } },
+    ]);
+    const r = run(hospitality, notebook);
+    expect(r.at).toMatchObject({ kind: "fields", block: "purpose" });
+    const b = back(notebook, r);
+    expect(b.at(-1)).toEqual({ block: "read_receipt", draft: { meal: "dinner", headcount: 10, total: 500 } });
+    expect(run(hospitality, b).at).toMatchObject({ kind: "fields", block: "event" });
+  });
+
   test("under the cap skips the exception", () => {
     const r = run(hospitality, upTo([
       { block: "read_receipt", failed: true },
@@ -175,5 +199,29 @@ describe("readFields", () => {
       n: "Enter a number", d: "Use a date like 2026-09-01", c: "Pick one of the options", f: "Choose a file",
     });
     expect(readFields(fields, {}).errors).toEqual({ n: "Required", d: "Required", c: "Required", f: "Choose a file" });
+  });
+
+  test("a blank optional text, date or choice is '', so a formula can test it; a blank number or file has no value", () => {
+    const optional = fields.map((f) => ({ ...f, required: false }));
+    expect(readFields(optional, { t: " " })).toEqual({ values: { d: "", c: "", t: "" }, errors: {} });
+  });
+
+  test("a check on a blank optional field sends the person to fix it, and the blank isn't listed as an answer", () => {
+    const p = {
+      id: "t", title: "T", start: "kind",
+      blocks: [
+        { id: "kind", type: "question", title: "Kind", text: "Which?", options: [{ label: "Reappointment", value: "reappoint", to: "details" }, { label: "Recruitment", value: "recruit", to: "details" }] },
+        {
+          id: "details", type: "fields", title: "Details", text: "Details", fields: [{ name: "name", label: "Name", type: "text", required: false }],
+          arrows: [{ to: "fix", when: "kind == 'reappoint' && name == ''", label: "name missing" }, { to: "done" }],
+        },
+        { id: "fix", type: "info", title: "Fix", text: "Add the name.", arrows: [{ to: "details" }] },
+        { id: "done", type: "info", title: "Done", text: "Done." },
+      ],
+    };
+    const r = run(p, [{ block: "kind", answer: "reappoint" }, { block: "details", answer: { name: "" } }]);
+    expect(kinds(r)).toEqual(["question:kind", "fields:details", "info:fix"]);
+    expect(r.steps[1]).toMatchObject({ kind: "fields", answer: [] });
+    expect(kinds(run(p, [{ block: "kind", answer: "recruit" }, { block: "details", answer: { name: "" } }]))).toEqual(["question:kind", "fields:details", "info:done"]);
   });
 });

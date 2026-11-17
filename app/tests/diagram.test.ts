@@ -9,6 +9,15 @@ import { read } from "../src/read.ts";
 const diagram = (p: unknown) => toDiagram(p, check(p));
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
 
+// Student hire with two more checks to "Too many hours", one after a branch elsewhere.
+function withChecks() {
+  const p = copy(studentHire);
+  const arrows = (p.blocks[7] as { arrows: Record<string, string>[] }).arrows;
+  arrows.splice(1, 0, { to: "too_many_hours", when: "hours_per_week > 30", label: "over 30 hours" });
+  arrows.splice(3, 0, { to: "too_many_hours", when: "hours_per_week > 40", label: "over 40 hours" });
+  return p;
+}
+
 describe("model", () => {
   test("a box per block, shown as Type: Title, plus the title oval", () => {
     const d = diagram(studentHire);
@@ -48,6 +57,32 @@ describe("model", () => {
       ["otherwise", undefined],
     ]);
     expect(d.edges.find((e) => e.from === "b1")).toMatchObject({ to: "b3", label: undefined, formula: undefined });
+  });
+
+  test("checks to the same block fold into one arrow; branches elsewhere and otherwise keep their own", () => {
+    const d = diagram(withChecks());
+    expect(d.edges.filter((e) => e.from === "b7").map((e) => [e.label, e.to])).toEqual([
+      ["3 checks", "b8"],
+      ["ends before it starts", "b9"],
+      ["new student", "b10"],
+      ["otherwise", "b11"],
+    ]);
+    const folded = d.edges.find((e) => e.checks)!;
+    expect(folded).toMatchObject({ id: "b7:checks:too_many_hours", error: false, path: ["blocks", 7, "arrows", 0] });
+    expect(folded.formula).toBeUndefined();
+    expect(folded.checks!.map((c) => [c.label, c.formula, c.path.join(".")])).toEqual([
+      ["over 20 hours", "hours_per_week > max_hours", "blocks.7.arrows.0"],
+      ["over 30 hours", "hours_per_week > 30", "blocks.7.arrows.1"],
+      ["over 40 hours", "hours_per_week > 40", "blocks.7.arrows.3"],
+    ]);
+  });
+
+  test("a broken check marks its arrow, and itself", () => {
+    const p = withChecks();
+    (p.blocks[7] as { arrows: { when?: string }[] }).arrows[3].when = "hours_per_week >";
+    const folded = diagram(p).edges.find((e) => e.checks)!;
+    expect(folded.error).toBe(true);
+    expect(folded.checks!.map((c) => c.error)).toEqual([false, false, true]);
   });
 
   test("blocks with no arrows are ends", () => {
@@ -105,4 +140,12 @@ describe("layout", () => {
       for (const e of placed.edges.filter((x) => x.label)) expect(e.box, e.id).toBeDefined();
     });
   }
+
+  test("a check arrow keeps a small label; its list is sized apart, to open over the diagram", async () => {
+    const folded = (await layout(diagram(withChecks()), roughMeasure)).edges.find((e) => e.checks)!;
+    expect(folded.labelLines).toEqual(["3 checks"]);
+    expect(folded.box!.height).toBeLessThan(30);
+    expect(folded.checkLines!.map((c) => c.labelLines.join(" "))).toEqual(["over 20 hours", "over 30 hours", "over 40 hours"]);
+    expect(folded.listSize!.height).toBeGreaterThan(folded.box!.height * 3);
+  });
 });

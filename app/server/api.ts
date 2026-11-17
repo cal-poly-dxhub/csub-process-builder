@@ -4,13 +4,17 @@
 // only read and run what's published.
 
 import type { IncomingMessage, ServerResponse } from "node:http";
+import { applyEdits, modify } from "jsonc-parser";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
 import { edit } from "./agent.ts";
 import { fakeVerifier, Unauthorized, whoFrom, type Who } from "./auth.ts";
 import { sourcesOf, type Version } from "./catalog.ts";
+import { formKey } from "../src/formkey.ts";
 import { typeOf } from "./docs.ts";
 import { fakeSamples, makeSamples, type Made } from "./samples.ts";
+import { fakeDraft, runStep, stepOf, type StepFile } from "./steps.ts";
+import type { Values } from "../src/engine.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
 class HttpError extends Error {
@@ -190,6 +194,34 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     return send(res, 200, p), true;
   }
 
+  // DELETE /api/processes/:id/publish: off the Processes screen, until it's published again.
+  if (sub === "publish" && !a && method === "DELETE") {
+    builders();
+    await opened();
+    const p = await catalog.unpublish(id);
+    log(`  unpublished ${id}`);
+    return send(res, 200, p), true;
+  }
+
+  // /api/processes/:id/rename: the process's name, everywhere at once. The newest version is saved
+  // again under it (so an older one being looked at never comes back), and when the process is
+  // published, staff see the new name straight away; what they go through changes only on Publish.
+  if (sub === "rename" && !a && method === "POST") {
+    builders();
+    const { process, docs: list } = await opened();
+    const title = String((await jsonBody(req)).title ?? "").trim();
+    if (!title) throw new HttpError(400, "Give the process a name");
+    let v = await catalog.get(id, process.latest);
+    if (!v) throw new HttpError(404, `No version ${process.latest} of "${id}"`);
+    if (v.title !== title) {
+      const json = applyEdits(v.json, modify(v.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
+      v = await catalog.save({ id, json, note: `Renamed to "${title}"`, sources: sourcesOf(list), by });
+    }
+    if (process.published && process.published.title !== title) await catalog.retitle(id, title);
+    log(`  renamed ${id} to "${title}"`);
+    return send(res, 200, v), true;
+  }
+
   // /api/processes/:id/v[/:version]
   if (sub === "v") {
     if (!a && method === "POST") {
@@ -266,6 +298,63 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
     return true;
   }
 
+  // POST /api/processes/:id/steps/:block: one AI step of a run (server/steps.ts), for staff going
+  // through what's published and builders trying the page they're editing. Only a builder can send
+  // a page; for staff the step comes from the published version, so the page can't change what the
+  // model is told. A keepalive line every 15s, then the result.
+  if (sub === "steps" && a && method === "POST") {
+    if (!service.options.runSteps) throw new HttpError(404, "AI steps are off");
+    const o = await opened();
+    const input = await jsonBody(req);
+    let json: string;
+    if (who.builder && typeof input.json === "string") json = input.json;
+    else {
+      const version = who.builder ? o.process.latest : o.process.published!.version;
+      const v = await catalog.get(id, version);
+      if (!v) throw new HttpError(404, `No version ${version} of "${id}"`);
+      json = v.json;
+    }
+    let process: unknown;
+    try {
+      process = JSON.parse(json);
+    } catch {
+      throw new HttpError(400, "The page doesn't parse");
+    }
+    const step = stepOf(process, a);
+    if (!step) throw new HttpError(404, `No AI step "${a}" that leads to a question or a form`);
+    // Only the answers the step names, and only files among them.
+    const given = (input.inputs ?? {}) as Record<string, unknown>;
+    const sent = (input.files ?? {}) as Record<string, unknown>;
+    const inputs: Values = {};
+    const files: Record<string, StepFile> = {};
+    for (const n of step.inputs) {
+      const v = given[n];
+      if (typeof v === "string" || typeof v === "number") inputs[n] = v;
+      else if (v && typeof v === "object" && typeof (v as { file?: unknown }).file === "string") inputs[n] = { file: (v as { file: string }).file, size: 0, type: "", key: "" };
+      const f = sent[n] as Partial<StepFile> | undefined;
+      if (f && typeof f.data === "string" && typeof f.type === "string") files[n] = { file: String(f.file ?? n), type: f.type, data: f.data };
+    }
+    res.statusCode = 200;
+    res.setHeader("Content-Type", "application/x-ndjson");
+    res.setHeader("Cache-Control", "no-cache");
+    const stop = new AbortController();
+    res.on("close", () => {
+      if (!res.writableEnded) stop.abort();
+    });
+    const keepalive = setInterval(() => res.write('{"type":"keepalive"}\n'), 15_000);
+    try {
+      const out = service.options.fakeModel ? { draft: fakeDraft(step.target), cost: 0 } : await runStep(service.newModel(), step, inputs, files, stop.signal);
+      log(`  AI step ${id}/${a}: ${Object.keys(out.draft).length} answers${Object.keys(files).length ? `, read ${Object.keys(files).length} files` : ""}; about $${out.cost.toFixed(3)}`);
+      res.write(`${JSON.stringify({ type: "done", ...out })}\n`);
+    } catch (e) {
+      log(`  AI step ${id}/${a}: ${(e as Error).message}`);
+      res.write(`${JSON.stringify({ type: "error", message: (e as Error).message })}\n`);
+    }
+    clearInterval(keepalive);
+    res.end();
+    return true;
+  }
+
   // /api/processes/:id/demo-samples: made-up answers for the Run tab's Autofill button. Demo only;
   // the page's text in, answers out, nothing saved to the process.
   if (sub === "demo-samples" && method === "POST") {
@@ -278,7 +367,7 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       throw new HttpError(400, "The JSON doesn't parse, so there's nothing to fill in");
     }
     const store = service.samples;
-    const key = `${id}\n${json}`;
+    const key = `${id}\n${formKey(json)}`; // one call at a time per form
     let made = await store.get(id, json);
     const cached = !!made;
     if (!made) {
@@ -366,8 +455,8 @@ export function api(): Plugin {
       const fake = options.auth === "fake" ? fakeVerifier() : undefined;
       ready = start(options);
       ready.then(
-        (s) => server.config.logger.info(`  blocks: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
-        (e) => server.config.logger.error(`  blocks: couldn't start the catalog: ${explain(e)[1]}`),
+        (s) => server.config.logger.info(`  admin-assistant: catalog in ${s.where}; AI model ${options.fakeModel ? "scripted fake" : options.model}`),
+        (e) => server.config.logger.error(`  admin-assistant: couldn't start the catalog: ${explain(e)[1]}`),
       );
       server.middlewares.use((req, res, next) => {
         if (fake && req.url === "/config.json") return send(res, 200, { region: options.region, userPoolId: "local_fake", clientId: "fake", fake: true });

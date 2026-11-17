@@ -30,7 +30,7 @@ carries inside it.
 | Folder | Paths | PDFs |
 |---|---|---|
 | One-Time Pays and Stipends | 3: a CSUB employee, a special consultant, someone not on CSU payroll | One-Time Pay (Authorization for Additional Employment), Special Consultant Timesheet |
-| MOU Generator | Stipend, or no payment | NSME Letterhead, plus an example MOU the page made |
+| MOU Generator | Stipend, or no payment | NSME Letterhead, a fillable copy of it, and an example MOU the page made |
 | Personnel and Hiring | 6: student new (Form 105) or returning (Form 108); Auxiliary recruitment, reappointment, emergency hire, extension | Form 105, Form 108, Auxiliary Hire Authorization |
 | Timesheets | 3: Auxiliary non-exempt, exempt, hourly intermittent | All three timesheets |
 | Purchases | 4: CSUBUY requisition, CSUBUY Marketplace, ProCard, Direct Payment Form | None in the page |
@@ -444,6 +444,21 @@ async function mouSection(dir, folder, srcs) {
   return L;
 }
 
+// The letterhead as the Admin Assistant's Fill form needs it. The page's own letterhead has no
+// fields, so nothing can be filled in on it; this copy has one blank text field, "MOU text", over
+// the letter's area (an inch in from each side, clear of the letterhead and the footer), so a
+// process can put the whole letter on it from the answers.
+const FILLABLE_LETTERHEAD = "NSME Letterhead - fillable.pdf";
+async function fillableLetterhead(bytes) {
+  const doc = await PDFLib.PDFDocument.load(bytes);
+  const font = await doc.embedFont(PDFLib.StandardFonts.Helvetica);
+  const field = doc.getForm().createTextField("MOU text");
+  field.enableMultiline();
+  field.addToPage(doc.getPage(0), { x: 72, y: 85, width: 468, height: 600, font, borderWidth: 0 });
+  field.setFontSize(11);
+  return doc.save();
+}
+
 // ---------- write it all ----------
 
 fs.mkdirSync(outDir, { recursive: true });
@@ -462,6 +477,10 @@ for (const [name, [topic, file]] of Object.entries(PDFS)) {
   fs.writeFileSync(path.join(dir, file), bytes);
   const doc = await PDFLib.PDFDocument.load(bytes, { ignoreEncryption: true });
   report.push(`${PROCESSES[topic]}/${file}: ${doc.getPageCount()} pages, ${doc.getForm().getFields().length} fillable fields, ${bytes.length} bytes`);
+  if (name === "FORM_PDF_LETTERHEAD") {
+    fs.writeFileSync(path.join(dir, FILLABLE_LETTERHEAD), await fillableLetterhead(bytes));
+    report.push(`${PROCESSES[topic]}/${FILLABLE_LETTERHEAD}: the letterhead with one blank field, "MOU text", for Fill form`);
+  }
 }
 
 for (const [id, folder] of Object.entries(PROCESSES)) {

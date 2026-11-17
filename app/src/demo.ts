@@ -4,6 +4,7 @@
 
 import { PDFDocument, StandardFonts } from "pdf-lib";
 import { api } from "./api.ts";
+import { formOf } from "./formkey.ts";
 
 export type Sample = string | (() => Promise<File>);
 
@@ -50,16 +51,23 @@ const SAMPLES: Record<string, Record<string, Sample>> = {
   },
 };
 
-export function samplesFor(processId: string): Record<string, Sample> | undefined {
-  return SAMPLES[processId];
+// The hand-written answers, when this is the example they were written for: every field they name
+// is in the process. A real process can take an example's id (one named "Student hire" is
+// student-hire), and then they'd answer fields it doesn't have.
+export function ownSamples(processId: string, process: unknown): Record<string, Sample> | undefined {
+  const own = SAMPLES[processId];
+  const blocks = (process as { blocks?: unknown })?.blocks;
+  const names = new Set(
+    (Array.isArray(blocks) ? blocks : []).flatMap((b: { fields?: unknown }) => (Array.isArray(b?.fields) ? b.fields : []).map((f: { name?: unknown }) => f?.name)),
+  );
+  return own && Object.keys(own).every((name) => names.has(name)) ? own : undefined;
 }
 
 // The Autofill button's answers for a page: hand-written for the two examples; for any other page
-// with a form, made up by a model on the server, once per page text. Undefined when there's no form.
+// with a form, made up by a model on the server, once per form (src/formkey.ts): rewording
+// doesn't ask again. Undefined when there's no form.
 const madeUp = new Map<string, Promise<Record<string, Sample>>>();
 export function samplesGetter(processId: string, json: string): (() => Promise<Record<string, Sample>>) | undefined {
-  const own = samplesFor(processId);
-  if (own) return async () => own;
   let value: { blocks?: { type?: unknown }[] } | undefined;
   try {
     value = JSON.parse(json);
@@ -67,8 +75,10 @@ export function samplesGetter(processId: string, json: string): (() => Promise<R
     return undefined;
   }
   if (!Array.isArray(value?.blocks) || !value.blocks.some((b) => b?.type === "fields")) return undefined;
+  const own = ownSamples(processId, value);
+  if (own) return async () => own;
   return () => {
-    const key = `${processId}\n${json}`;
+    const key = `${processId}\n${formOf(value)}`;
     if (!madeUp.has(key)) {
       const job = api.demoSamples(processId, json).then((r) => r.samples);
       madeUp.set(key, job);

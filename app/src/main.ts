@@ -10,8 +10,9 @@ import { json } from "@codemirror/lang-json";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { Compartment } from "@codemirror/state";
 import { basicSetup, EditorView } from "codemirror";
-import { applyEdits, modify } from "jsonc-parser";
-import { clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
+import { modify } from "jsonc-parser";
+import { aiSteps } from "./aistep.ts";
+import { acceptDrops, clock, historyOf, newTurn, renderAi, splitSummary, DEFAULT_REQUEST, type AiState, type Turn } from "./aiview.ts";
 import { api, saveAs, useAuth, type Process, type Version, type VersionInfo } from "./api.ts";
 import { authFor, loadConfig, type Auth } from "./auth.ts";
 import { check, type Problem } from "./check.ts";
@@ -25,10 +26,10 @@ import { mountPeople } from "./people.ts";
 import { mountGate } from "./gate.ts";
 import { toDiagram } from "./model.ts";
 import { read, type Range, type Read } from "./read.ts";
-import { render } from "./render.ts";
+import { render, renderChecks } from "./render.ts";
 import { renderRun } from "./runview.ts";
 import { sourceProblems, type Doc } from "./sources.ts";
-import { TYPE_NAME, type BlockType } from "./types.ts";
+import { TYPE_NAME, type BlockType, type Path } from "./types.ts";
 import { el } from "./ui.ts";
 
 const $ = <T extends Element>(sel: string) => document.querySelector(sel) as T;
@@ -71,7 +72,8 @@ let proc: Process | null = null; // the open process's list entry: newest and pu
 let docs: Doc[] = [];
 let setting = false; // true while the page itself puts text in the editor
 
-// Unsaved edits wait in this browser, one per process, until Save or Discard.
+// Edits not saved yet wait in this browser, one per process, so a reload or a closed tab doesn't
+// lose them: they're saved the next time the process opens (flush).
 const edits = {
   get(id: string): { version: number; text: string } | null {
     try { return JSON.parse(store.get(`edit:${id}`) ?? "null"); } catch { return null; }
@@ -85,6 +87,9 @@ const edits = {
 };
 
 let tab = store.get("tab") === "run" ? "run" : "diagram";
+// "9 checks" arrows opened on the diagram to list their checks over it (render.ts), while this
+// process is open.
+const openChecks = new Set<string>();
 let last: { read: Read; placed: Placed; problems: Problem[] } | null = null;
 let fitNext = true;
 let notebook: Line[] = [];
@@ -146,7 +151,7 @@ async function update() {
   }
   if (mine !== seq) return; // a newer edit is already on its way
 
-  render(viewport, placed);
+  render(viewport, placed, openChecks);
   app.classList.remove("stale");
   last = { read: r, placed, problems };
   if (fitNext && tab === "diagram") {
@@ -171,8 +176,6 @@ function refreshRun() {
   renderRun(runBox, current, {
     question: (block, value) => act(answer(notebook, current!, { block, answer: value })),
     fields: (block, values) => act(answer(notebook, current!, { block, answer: values })),
-    draft: (block, draft) => act(answer(notebook, current!, { block, draft })),
-    fail: (block) => act(answer(notebook, current!, { block, failed: true })),
     restart: () => act([]),
     rewind: (line) => act(notebook.slice(0, line)),
     select: (path) => select(last!.read.rangeOf(path)),
@@ -187,11 +190,21 @@ function refreshRun() {
     },
     samples: demoSamples(),
   });
+  stepAi(current.at);
   renderDetails(details, process, current, notebook);
   ($("#back") as HTMLButtonElement).disabled = current.used === 0;
   where.textContent = describe(current); // shown with ?json only
   highlightPath();
 }
+
+// AI steps call the model on the page being tried, unsaved edits and all (aistep.ts).
+const stepAi = aiSteps({
+  processId: () => processId,
+  page: () => view.state.doc.toString(),
+  uploads,
+  current: () => current?.at,
+  record: (block, outcome) => current && act(answer(notebook, current, { block, ...outcome })),
+});
 
 // Demo only: answers for the Run tab's Autofill button (demo.ts).
 const demoSamples = () => samplesGetter(processId, view.state.doc.toString());
@@ -297,9 +310,15 @@ function closeInspector() {
   followCursor();
 }
 
+// Done with the boxes (Close, Esc, a click on empty space): what was changed is saved.
+function doneEditing() {
+  closeInspector();
+  void flush();
+}
+
 function drawInspector() {
   if (!inspected || !last) return;
-  const shown = renderInspector(inspector, last.read.value, inspected, last.problems, { change: changeText, close: closeInspector }, app.classList.contains("locked"));
+  const shown = renderInspector(inspector, last.read.value, inspected, last.problems, { change: changeText, close: doneEditing }, app.classList.contains("locked"));
   if (!shown) return closeInspector();
   inspector.hidden = false;
   inspectedText = view.state.doc.toString();
@@ -322,7 +341,9 @@ function changeText(path: (string | number)[], value: string | undefined) {
 document.addEventListener("keydown", (e) => {
   if (e.key !== "Escape") return;
   if (openMenus()) return closeMenus();
-  if (inspected) closeInspector();
+  if (inspected) return doneEditing();
+  if (closeChecks()) return;
+  if (expanded) setExpanded(false);
 });
 
 // Click a box to edit its text, the title oval for the process's, an arrow for its label. With
@@ -354,12 +375,34 @@ function clicked(target: Element) {
   if (edge) {
     const e = last.placed.edges.find((x) => x.id === edge.getAttribute("data-edge"));
     if (!e) return;
-    const b = e.path[0] === "blocks" ? blocks[Number(e.path[1])] : undefined;
-    if (typeof b?.id === "string") inspect({ kind: "block", id: b.id }, [...e.path, "label"]);
-    if (jsonMode) select(last.read.rangeOf(e.path));
+    // A "9 checks" arrow lists its checks over the diagram, or folds them back; one of them opens
+    // like an arrow.
+    const one = target.closest(".check");
+    if (e.checks && !one) {
+      if (!openChecks.delete(e.id)) openChecks.add(e.id);
+      redraw();
+      return;
+    }
+    const path = one ? (JSON.parse(one.getAttribute("data-path")!) as Path) : e.path;
+    const b = path[0] === "blocks" ? blocks[Number(path[1])] : undefined;
+    if (typeof b?.id === "string") inspect({ kind: "block", id: b.id }, [...path, "label"]);
+    if (jsonMode) select(last.read.rangeOf(path));
     return;
   }
-  if (inspected) closeInspector();
+  if (inspected) doneEditing();
+  closeChecks();
+}
+
+// A list of checks opened or folded: it sits over the diagram, so only that layer is drawn again.
+function redraw() {
+  if (last) renderChecks(viewport, last.placed, openChecks);
+}
+
+function closeChecks(): boolean {
+  if (!openChecks.size) return false;
+  openChecks.clear();
+  redraw();
+  return true;
 }
 
 // Clicking a step in the run selects its block's JSON too, unless you clicked something in it.
@@ -400,6 +443,34 @@ function fit() {
   t.y = Math.max(12, (box.height - height * t.k) / 2);
   apply();
 }
+
+// The diagram on its own, over most of the window with the page dimmed around it, for room to drag
+// around a big process. The same button, Esc or a click on the dimmed edge puts it back where it
+// was. Boxes still open their editor in it.
+const stage = $<HTMLElement>(".stage");
+const expandButton = $<HTMLButtonElement>("#expand");
+const backdrop = el("div", { class: "stage-backdrop", hidden: "" });
+document.body.append(backdrop);
+let expanded = false;
+let small = { ...t }; // the view to go back to
+function setExpanded(on: boolean) {
+  if (on === expanded) return;
+  expanded = on;
+  stage.classList.toggle("expanded", on);
+  backdrop.hidden = !on;
+  expandButton.setAttribute("aria-pressed", String(on));
+  expandButton.title = on ? "Put the diagram back" : "Open the diagram large";
+  expandButton.setAttribute("aria-label", expandButton.title);
+  if (on) {
+    small = { ...t };
+    fit();
+  } else {
+    Object.assign(t, small);
+    apply();
+  }
+}
+expandButton.addEventListener("click", () => setExpanded(!expanded));
+backdrop.addEventListener("click", () => setExpanded(false));
 
 svg.addEventListener(
   "wheel",
@@ -484,16 +555,7 @@ document.querySelectorAll(".left-tab").forEach((b) => b.addEventListener("click"
 
 function drawAi() {
   renderAi(aiBox, { ...ai, title: loaded?.title ?? "", docs }, {
-    upload: async (files) => {
-      try {
-        for (const f of files) await api.upload(processId, f);
-      } catch (e) {
-        fail(e);
-      }
-      docs = await api.docs(processId);
-      drawAi();
-      update();
-    },
+    upload: addDocs,
     remove: async (name) => {
       await api.removeDoc(processId, name).catch(fail);
       docs = await api.docs(processId);
@@ -512,6 +574,33 @@ function drawAi() {
   });
 }
 
+// Documents, from Add or dropped on the assistant's side: PDFs, text and markdown, the kinds the
+// server keeps. Anything else is named and left out.
+async function addDocs(files: File[]) {
+  const kept = files.filter((f) => /\.(pdf|txt|md)$/i.test(f.name));
+  const left = files.filter((f) => !kept.includes(f)).map((f) => f.name);
+  try {
+    for (const f of kept) await api.upload(processId, f);
+    if (left.length) fail(new Error(`Only PDF, text and markdown files. Not added: ${left.join(", ")}`));
+  } catch (e) {
+    fail(e);
+  }
+  docs = await api.docs(processId);
+  drawAi();
+  update();
+}
+acceptDrops(aiBox, () => !!loaded && !turn()?.running, addDocs);
+
+// A file dropped anywhere else would make the browser open it in place of the page, and the unsaved
+// work with it. A form's own file field still takes one.
+for (const type of ["dragover", "drop"] as const) {
+  window.addEventListener(type, (e) => {
+    if (!e.dataTransfer?.types.includes("Files") || e.defaultPrevented || (e.target as Element).closest?.("input[type=file]")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "none";
+  });
+}
+
 // While the AI works, nothing else can change the page.
 function lock(on: boolean) {
   view.dispatch({ effects: editable.reconfigure(EditorView.editable.of(!on)) });
@@ -525,6 +614,7 @@ function lock(on: boolean) {
 
 async function runAi(request: string) {
   if (!loaded || turn()?.running) return;
+  if (edited() || inFlight) await flush(); // the person's own edits are a version of their own
   const id = processId;
   // What was said before goes with the request, so a follow-up ("make that shorter", an answer to
   // one of its questions) makes sense to it.
@@ -558,7 +648,7 @@ async function runAi(request: string) {
     }
   } catch (e) {
     const stopped = (e as Error).name === "AbortError";
-    t.trouble = stopped ? "Stopped. The editor keeps its edits so far; Save to keep them." : (e as Error).message;
+    t.trouble = stopped ? "Stopped. What it changed so far is saved." : (e as Error).message;
   }
   clearInterval(tick);
   t.seconds ??= (Date.now() - t.startedAt!) / 1000;
@@ -569,7 +659,8 @@ async function runAi(request: string) {
     await open(id, saved);
     await refreshProcesses();
   }
-  else if (edited() && loaded) edits.set(processId, loaded.version, view.state.doc.toString());
+  // Stopped, or it failed partway: what it changed is kept like any other edit.
+  else await flush(`AI: ${t.request.length > 70 ? `${t.request.slice(0, 70)}...` : t.request} (stopped early)`);
   drawAi();
 }
 
@@ -616,7 +707,8 @@ function onAiEvent(e: AiEvent): number | undefined {
   return undefined;
 }
 
-// The catalog: which process and version is open, saving, going back.
+// The catalog: which process and version is open, saving, going back. Nobody saves: an edit is
+// saved when the person is done with it (flush), and Publish is the one thing they decide.
 
 function setText(text: string) {
   setting = true;
@@ -628,40 +720,76 @@ function edited(): boolean {
   return !!loaded && view.state.doc.toString() !== loaded.json;
 }
 
-// The Build header: where the open version stands, and only the buttons that apply to that.
-const buttons = {
-  latest: $<HTMLButtonElement>("#latest"),
-  discard: $<HTMLButtonElement>("#discard"),
-  save: $<HTMLButtonElement>("#save"),
-  restore: $<HTMLButtonElement>("#restore"),
-  publish: $<HTMLButtonElement>("#publish"),
-};
+// Save what's on the page as a new version, if it changed and the JSON reads. Each call waits for
+// the one before, so two quick ones make one version. Broken JSON (?json) isn't saved; it waits in
+// this browser until it's fixed.
+let saving = Promise.resolve();
+let inFlight = false;
+function flush(note = "Saved from the editor"): Promise<void> {
+  saving = saving.then(async () => {
+    const id = processId;
+    const text = view.state.doc.toString();
+    if (!loaded || loaded.id !== id || text === loaded.json || app.classList.contains("locked") || read(text).syntax.length) return;
+    inFlight = true;
+    showState();
+    try {
+      loaded = await api.save(id, text, note);
+      // Typing that went on while it saved stays waiting, now against the new version.
+      if (edited()) edits.set(id, loaded.version, view.state.doc.toString());
+      else edits.clear(id);
+      clearNotice();
+      await Promise.all([refreshProcesses(), refreshVersions()]);
+    } catch (e) {
+      fail(e);
+    } finally {
+      inFlight = false;
+      showState();
+    }
+  });
+  return saving;
+}
+
+// The Build header: where the open version stands (and what staff see), then Publish, always in the
+// same place. It opens the choices about it: publish the version that's open (an older one too, to
+// go back to it) and unpublish. An older version open adds Restore beside it; the latest is at the
+// top of the version history.
+const restoreButton = $<HTMLButtonElement>("#restore");
+const publishButton = $<HTMLButtonElement>("#publish-button");
+const publishNow = $<HTMLButtonElement>("#publish");
+const unpublishNow = $<HTMLButtonElement>("#unpublish");
 
 function showState() {
   const latest = versions[0]?.version ?? 0;
-  const live = proc?.published?.version;
+  const live = proc?.published;
   const n = loaded?.version ?? 0;
-  const busy = app.classList.contains("locked");
-  let text: string;
-  let tone: string;
-  let shown: (keyof typeof buttons)[];
-  let sub = "";
+  const locked = app.classList.contains("locked");
+  const busy = locked || inFlight;
   // While the assistant works, the line keeps saying which version it started from; its edits
   // show on the diagram, and the buttons wait until it's done.
-  if (!busy && edited()) [text, tone, shown] = [`Unsaved changes to version ${n}`, "warn", ["discard", "save"]];
-  else if (n !== latest) [text, tone, shown] = [`Viewing version ${n}, an older one`, "info", ["latest", "restore"]];
-  else if (live === n) [text, tone, shown] = [`Version ${n}, published`, "ok", []];
-  else [text, tone, shown] = [`Version ${n}, not published`, "unpublished", ["publish"]];
-  if (busy) shown = [];
-  if (live && live !== n) sub = `Staff see version ${live}`;
+  const changed = !locked && edited();
+  const older = n !== latest && !changed;
+  let text: string;
+  let tone: string;
+  if (inFlight) [text, tone] = ["Saving...", "info"];
+  else if (changed) [text, tone] = [`Editing version ${n}`, "info"];
+  else if (older) [text, tone] = [`Viewing version ${n} of ${latest}${live?.version === n ? ", published" : ""}`, "info"];
+  else if (live?.version === n) [text, tone] = [`Version ${n}, published`, "ok"];
+  else [text, tone] = [`Version ${n}, not published`, "unpublished"];
+  const sub = live && live.version !== n && !changed && !inFlight ? `, staff see version ${live.version}` : "";
   stateLabel.className = `state ${tone}`;
-  stateLabel.replaceChildren(text, ...(sub ? [el("span", { class: "state-sub" }, `, ${sub.toLowerCase()}`)] : []));
-  for (const [key, b] of Object.entries(buttons)) b.hidden = !shown.includes(key as keyof typeof buttons);
-  buttons.save.title = `Saves it as v${latest + 1}`;
-  buttons.restore.textContent = `Restore v${n}`;
-  buttons.restore.title = `Saves v${n} again, as v${latest + 1}`;
-  buttons.publish.textContent = `Publish v${n}`;
-  buttons.publish.title = live ? `Staff see v${live} now. Publishing gives them v${n}.` : "Puts it on the Processes screen.";
+  stateLabel.replaceChildren(text, ...(sub ? [el("span", { class: "state-sub" }, sub)] : []));
+  restoreButton.hidden = busy || !older;
+  restoreButton.textContent = `Restore v${n}`;
+  restoreButton.title = `Saves v${n} again as the newest version, v${latest + 1}`;
+  // Blue while there's something to publish; plain once staff see what's open.
+  const toPublish = changed || live?.version !== n;
+  publishButton.disabled = busy;
+  publishButton.classList.toggle("primary", toPublish);
+  // Edits are saved before they're published, as the next version.
+  publishNow.hidden = !toPublish;
+  publishNow.textContent = older ? `Publish this version (v${n})` : `Publish current version (v${changed ? latest + 1 : n})`;
+  unpublishNow.hidden = !live;
+  unpublishNow.textContent = `Unpublish v${live?.version}`;
   processTitle.textContent = loaded?.title ?? proc?.title ?? "";
   processButton.dataset.id = processId;
 }
@@ -699,6 +827,7 @@ document.addEventListener("click", (e) => {
 });
 popover(historyButton, $("#history-menu"), () => historyList.querySelector<HTMLElement>(".on")?.scrollIntoView({ block: "nearest" }));
 popover($("#key-button"), $("#key-menu"));
+popover(publishButton, $("#publish-menu"));
 
 // The process menu, under its name: this process's actions (Rename, Delete), then switching to
 // another or starting one. Rename opens in the menu, with a way back at the top.
@@ -714,35 +843,45 @@ popover(processButton, processMenu, () => {
 });
 processMenu.querySelectorAll(".menu-back").forEach((b) => b.addEventListener("click", () => menuView("main")));
 
-// Rename: a new version with the new title. It waits for unsaved changes to be saved or discarded,
-// so it never saves edits nobody meant to keep.
+// Rename: the name everywhere, the Processes screen included (server/api.ts). Edits are saved
+// first, so the renamed version has them.
 const renameInput = $<HTMLInputElement>("#rename-input");
 const renameNote = $<HTMLElement>("#rename-note");
 $("#rename-open").addEventListener("click", () => {
   menuView("rename");
   renameInput.value = loaded?.title ?? "";
-  const blocked = edited();
-  renameInput.disabled = blocked;
-  $<HTMLButtonElement>("#rename").disabled = blocked;
-  renameNote.textContent = blocked ? "Save or discard your changes first." : "Renaming saves a new version. Publish it for staff to see the new name.";
-  if (!blocked) renameInput.select();
+  renameNote.textContent = "If it's published, staff see the new name straight away.";
+  renameInput.select();
 });
 $("#rename-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const title = renameInput.value.trim();
-  if (!loaded || !title || edited()) return;
+  if (!loaded || !title) return;
+  await flush();
+  if (edited()) return void (renameNote.textContent = "The JSON is broken. Fix it first.");
   try {
-    // From the newest version, whichever one is open: renaming never brings an older one back.
-    const newest = await api.get(processId, (await api.open(processId)).process.latest);
-    if (title === newest.title) return closeMenus();
-    const json = applyEdits(newest.json, modify(newest.json, ["title"], title, { formattingOptions: { insertSpaces: true, tabSize: 2, eol: "\n" } }));
-    const saved = await api.save(processId, json, `Renamed to "${title}"`);
+    // The server renames the newest version, whichever one is open, and what staff see.
+    const saved = await api.rename(processId, title);
     closeMenus();
     clearNotice();
     await refreshProcesses();
     await open(processId, saved.version);
   } catch (err) {
     renameNote.textContent = (err as Error).message;
+  }
+});
+// Unpublish: off the Processes screen until it's published again. Every version stays.
+unpublishNow.addEventListener("click", async () => {
+  closeMenus();
+  if (!proc?.published) return;
+  if (!confirm(`Take "${proc.published.title}" off the Processes screen? Staff won't see it until you publish it again.`)) return;
+  try {
+    proc = await api.unpublish(processId);
+    clearNotice();
+    showVersions();
+    await refreshProcesses();
+  } catch (err) {
+    fail(err);
   }
 });
 $("#delete-process").addEventListener("click", async () => {
@@ -808,12 +947,20 @@ function showVersions() {
   showState();
 }
 
-function pickVersion(n: number) {
+async function pickVersion(n: number) {
   closeMenus();
   if (n === loaded?.version) return;
-  if (edited() && !confirm(`Discard your unsaved changes to v${loaded?.version}?`)) return;
-  edits.clear(processId);
+  if (!(await leave())) return;
   open(processId, n).catch(fail);
+}
+
+// Before another process or version opens: edits are saved. Broken JSON can't be, so it asks.
+async function leave(): Promise<boolean> {
+  await flush();
+  if (!edited()) return true;
+  if (!confirm("The JSON is broken, so it can't be saved. Leave it anyway?")) return false;
+  edits.clear(processId);
+  return true;
 }
 
 let processes: Process[] = [];
@@ -838,9 +985,9 @@ function showProcesses() {
             type: "button",
             class: `menu-item${p.id === processId ? " on" : ""}`,
             "data-id": p.id,
-            onclick: () => {
+            onclick: async () => {
               closeMenus();
-              if (p.id !== processId) open(p.id).catch(fail);
+              if (p.id !== processId && (await leave())) open(p.id).catch(fail);
             },
           },
           el("span", { class: "menu-title" }, p.title),
@@ -852,12 +999,14 @@ function showProcesses() {
   );
 }
 
-// Open a process at a version (its latest by default). An unsaved edit of that version comes back.
+// Open a process at a version (its latest by default). An edit of that version that wasn't saved
+// (the tab closed first) comes back, and is saved.
 async function open(id: string, version?: number) {
   if (id !== processId) {
     notebook = [];
     ai = freshAi();
     closeInspector();
+    openChecks.clear();
   }
   processId = id;
   store.set("process", id);
@@ -872,30 +1021,28 @@ async function open(id: string, version?: number) {
   drawAi();
   update();
   warmSamples();
+  if (edited()) await flush();
 }
 
-// Save makes a new version from what's in the editor. Restore saves an older version, unchanged,
-// as the newest.
-async function save() {
+// Restore saves an older version, unchanged, as the newest.
+restoreButton.addEventListener("click", async () => {
   if (!loaded) return;
   try {
-    const note = edited() ? "Saved from the editor" : `Brought back v${loaded.version}`;
-    loaded = await api.save(processId, view.state.doc.toString(), note);
-    edits.clear(processId);
+    loaded = await api.save(processId, loaded.json, `Brought back v${loaded.version}`);
     clearNotice();
     await refreshProcesses();
     await refreshVersions();
   } catch (e) {
     fail(e);
   }
-}
-buttons.save.addEventListener("click", save);
-buttons.restore.addEventListener("click", save);
-buttons.latest.addEventListener("click", () => pickVersion(versions[0].version));
+});
 
-// Publish: this version is the one the Processes screen lists and runs.
-buttons.publish.addEventListener("click", async () => {
-  if (!loaded || edited()) return;
+// Publish: the open version, edits saved first, is the one the Processes screen lists and runs.
+publishNow.addEventListener("click", async () => {
+  closeMenus();
+  await flush();
+  if (!loaded) return;
+  if (edited()) return fail(new Error("The JSON is broken. Fix it, then publish."));
   try {
     proc = await api.publish(processId, loaded.version);
     clearNotice();
@@ -906,14 +1053,9 @@ buttons.publish.addEventListener("click", async () => {
   }
 });
 
-buttons.discard.addEventListener("click", () => {
-  if (!loaded) return;
-  edits.clear(processId);
-  setText(loaded.json);
-});
-
 $("#new").addEventListener("click", async () => {
   closeMenus();
+  if (!(await leave())) return;
   const name = prompt("Name of the new process, like \"Travel claim\"");
   if (!name?.trim()) return;
   try {
@@ -925,7 +1067,6 @@ $("#new").addEventListener("click", async () => {
   }
 });
 
-$("#fit").addEventListener("click", fit);
 $("#zoom-in").addEventListener("click", () => zoomBy(1.25));
 $("#zoom-out").addEventListener("click", () => zoomBy(0.8));
 $("#back").addEventListener("click", () => current && act(back(notebook, current)));
@@ -942,6 +1083,10 @@ const settingsButton = $<HTMLButtonElement>("#settings");
 let builder = true;
 let screen = store.get("screen") ?? "processes";
 function setScreen(next: string) {
+  if (screen === "build" && next !== "build") {
+    setExpanded(false);
+    void flush(); // leaving Build is being done with it
+  }
   screen = builder || next === "processes" ? next : "processes";
   store.set("screen", screen);
   app.hidden = screen !== "build";

@@ -59,7 +59,7 @@ export interface AiHandlers {
 }
 
 // The first way to start (SUGGESTIONS); the server uses it too when a request comes in empty.
-export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 15 blocks; concise and helpful.";
+export const DEFAULT_REQUEST = "Draft this process from its documents. Keep it to a maximum of 20 blocks; concise and helpful.";
 
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`);
 
@@ -149,7 +149,7 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
             ),
           ),
         )
-      : el("p", { class: "ai-docs-empty" }, "Add the forms and documents this process comes from: PDF, text or markdown."),
+      : el("p", { class: "ai-docs-empty" }, "Drop the forms and documents this process comes from here, or click Add: PDF, text or markdown."),
   );
   const fresh = asked
     ? el("button", { type: "button", class: "ai-new", disabled: running, title: "Start over: the assistant forgets this conversation", onclick: on.reset }, icon("pencil"), "New conversation")
@@ -191,6 +191,38 @@ export function renderAi(root: HTMLElement, s: AiState, on: AiHandlers): void {
   );
   root.replaceChildren(thread, el("div", { class: "ai-composer" }, box, documents));
   thread.scrollTop = thread.scrollHeight;
+}
+
+// Files dropped anywhere on the assistant's side go to the process's documents, the way Claude
+// takes files dropped on a conversation. Set up once on the panel; accept() says whether it's
+// taking them right now (not while the assistant works).
+export function acceptDrops(root: HTMLElement, accept: () => boolean, add: (files: File[]) => void): void {
+  let depth = 0; // dragenter and dragleave fire for every element the drag crosses
+  const carriesFiles = (e: DragEvent) => !!e.dataTransfer?.types.includes("Files");
+  const done = () => {
+    depth = 0;
+    root.classList.remove("dropping");
+  };
+  root.addEventListener("dragenter", (e) => {
+    if (!carriesFiles(e) || !accept()) return;
+    depth++;
+    root.classList.add("dropping");
+  });
+  root.addEventListener("dragover", (e) => {
+    if (!carriesFiles(e) || !accept()) return;
+    e.preventDefault();
+    e.dataTransfer!.dropEffect = "copy";
+  });
+  root.addEventListener("dragleave", (e) => {
+    if (carriesFiles(e) && --depth <= 0) done();
+  });
+  root.addEventListener("drop", (e) => {
+    if (!carriesFiles(e)) return;
+    done();
+    if (!accept()) return;
+    e.preventDefault();
+    add([...e.dataTransfer!.files]);
+  });
 }
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
@@ -236,7 +268,6 @@ function results(s: Turn): HTMLElement {
   const last = s.log[s.log.length - 1];
   const p = s.problems;
   const state = !p ? "" : p.errors ? `${plural(p.errors, "error")} left, in red on the diagram` : p.warnings ? plural(p.warnings, "warning") : "no problems";
-  const cost = s.cost !== undefined ? `, about $${s.cost.toFixed(2)}` : "";
   return el(
     "div",
     { class: "ai-reply" },
@@ -256,7 +287,8 @@ function results(s: Turn): HTMLElement {
       s.log.length
         ? fold(
             "steps",
-            `${s.running ? "Steps so far" : "How it got there"}: ${plural(s.log.length, "step")}${cost}`,
+            // The price is inside, under the steps; the line itself stays about the work.
+            `${s.running ? "Steps so far" : "How it got there"}: ${plural(s.log.length, "step")}`,
             el("ol", { class: "ai-log" }, s.log.map((l) => el("li", { class: l.kind }, l.kind === "note" ? l.text.replace(/\*\*|__/g, "") : l.text))),
             s.usage
               ? el(

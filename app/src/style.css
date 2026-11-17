@@ -113,6 +113,15 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .build-head button.primary:hover:not(:disabled) { background: var(--brand-dark); border-color: var(--brand-dark); }
 .head-actions { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 
+/* The Publish panel: publishing the open version, then unpublishing. */
+#publish-button { display: inline-flex; align-items: center; gap: 9px; }
+#publish-button .chev { width: 6px; height: 6px; border-color: currentColor; }
+#publish-button[aria-expanded="true"] .chev { margin-top: 3px; transform: rotate(225deg); }
+.menu.publish-menu { width: 240px; min-width: 0; padding: 8px; }
+.build-head .publish-menu #publish { width: 100%; padding: 8px 12px; font-size: 14px; }
+.build-head .publish-menu #unpublish { margin-top: 6px; justify-content: center; color: var(--muted); }
+.build-head .publish-menu #publish[hidden] + #unpublish { margin-top: 0; }
+
 /* The process's name is the switcher. */
 .build-head .process-button {
   display: inline-flex;
@@ -325,6 +334,13 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .stage { position: relative; flex: 1; min-height: 0; display: flex; }
 .stale #diagram, .stale #run { opacity: 0.35; }
 
+/* The diagram opened large (main.ts): over the page, which shows dimmed around its edges. */
+.stage.expanded { position: fixed; inset: 2.5vh 2.5vw; z-index: 40; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 24px 64px rgba(16, 24, 40, 0.28); }
+.stage-backdrop { position: fixed; inset: 0; z-index: 39; background: rgba(16, 24, 40, 0.45); }
+.stage-backdrop[hidden] { display: none; }
+#expand .to-small, #expand[aria-pressed="true"] .to-large { display: none; }
+#expand[aria-pressed="true"] .to-small { display: block; }
+
 #diagram {
   flex: 1;
   width: 100%;
@@ -373,6 +389,17 @@ body { display: grid; grid-template-rows: auto 1fr; height: 100vh; }
 .label-text { font: 12px system-ui, -apple-system, sans-serif; text-anchor: middle; fill: var(--ink); }
 .formula-text { font: 11px var(--mono); text-anchor: middle; fill: var(--muted); }
 .edge.error .label-text, .edge.error .formula-text { fill: var(--red); }
+/* Checks to the same block, folded into one arrow (model.ts): click to list them over the diagram,
+   click one to edit it. */
+.edge.checks > .label-text { font-weight: 600; }
+.edge.checks path.chevron { fill: none; stroke: var(--ink); stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: none; }
+.edge.checks.error path.chevron { stroke: var(--red); }
+.popout-bg { fill: #fff; stroke: var(--line); }
+.popout { filter: drop-shadow(0 4px 12px rgba(16, 24, 40, 0.16)); }
+.edge .start { text-anchor: start; }
+.edge .check:hover .label-text { text-decoration: underline; }
+.edge.checks.error .check:not(.error) .label-text { fill: var(--ink); }
+.edge.checks.error .check:not(.error) .formula-text { fill: var(--muted); }
 
 /* Last, so it wins over each kind's own border. */
 .node.current > :first-child { stroke: var(--brand); stroke-width: 4; }
@@ -583,6 +610,7 @@ a.button.primary:hover, .now button.primary:hover { background: var(--brand-dark
 form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px; }
 .field { display: flex; flex-direction: column; gap: 5px; }
 .field label { font-weight: 600; font-size: 14px; }
+.field label .tag { margin-left: 8px; font-weight: 500; }
 .field .hint { display: block; font-weight: 400; color: var(--muted); font-size: 13px; }
 .field input, .field textarea, .field select { font: inherit; font-size: 15px; padding: 9px 11px; border: 1px solid #cfd5df; border-radius: 8px; max-width: 460px; background: #fff; }
 .field input:focus, .field textarea:focus, .field select:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 53, 148, 0.12); }
@@ -594,7 +622,23 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 
 /* The Process Assistant, left, laid out like Claude: a title and the box to ask in before the first
    request; then the conversation, with the box under it; the documents in a card under the box. */
-.ai-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+.ai-panel { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; background: #fff; }
+/* A file dragged over the assistant's side: where it will go, over everything else. */
+.ai-panel.dropping::after {
+  content: "Drop to add to this process's documents";
+  position: absolute;
+  inset: 10px;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  border: 2px dashed var(--brand);
+  border-radius: 16px;
+  background: rgba(238, 242, 250, 0.94);
+  color: var(--brand);
+  font-size: 15px;
+  font-weight: 600;
+  pointer-events: none;
+}
 .icon { display: inline-flex; line-height: 0; }
 
 .ai-home { flex: 1; overflow: auto; display: flex; flex-direction: column; justify-content: center; padding: 24px 24px 48px; }
@@ -719,11 +763,13 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
 
 /* Processes: the published ones, then one being gone through. */
 #library { overflow: auto; background: #fff; }
-.lib { max-width: 760px; margin: 0 auto; padding: 36px 24px 48px; }
-.lib h1 { margin: 0 0 6px; font-size: 24px; font-weight: 600; }
-.lib-lead { margin: 0 0 20px; color: var(--muted); max-width: 60ch; }
+.lib { max-width: 1040px; margin: 0 auto; padding: 36px 24px 56px; }
+.lib h1 { margin: 0 0 6px; font-size: 28px; font-weight: 600; letter-spacing: -0.015em; }
+.lib-lead { margin: 0 0 18px; color: var(--muted); font-size: 15px; }
+.lib-find { display: flex; align-items: center; gap: 12px; }
 .lib-search {
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   font: inherit;
   font-size: 15px;
   padding: 10px 12px;
@@ -732,14 +778,22 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
   background: #fff;
 }
 .lib-search:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(0, 53, 148, 0.12); }
-.lib-items { margin-top: 16px; background: #fff; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.lib-items:has(.lib-empty) { background: transparent; border: 0; }
+.lib-views { flex: none; display: inline-flex; border: 1px solid #cfd5df; border-radius: 8px; overflow: hidden; }
+.lib-views button { display: inline-flex; align-items: center; gap: 6px; height: 42px; padding: 0 12px; font: inherit; border: 0; background: #fff; color: var(--muted); cursor: pointer; }
+.lib-views button + button { border-left: 1px solid #cfd5df; }
+.lib-views button:hover { color: var(--ink); }
+.lib-views button[aria-pressed="true"] { background: var(--panel); color: var(--ink); font-weight: 600; }
+.lib-views .icon { display: inline-grid; }
+
+/* The list: one row each, the name, what it's for, when it changed. */
+.lib-items { margin-top: 22px; border-top: 1px solid var(--line); }
 .lib-item {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+  display: grid;
+  grid-template-columns: 260px 1fr 110px;
+  gap: 24px;
+  align-items: baseline;
   width: 100%;
-  padding: 14px 18px;
+  padding: 16px 8px;
   font: inherit;
   text-align: left;
   border: 0;
@@ -747,11 +801,31 @@ form.fields { display: flex; flex-direction: column; gap: 16px; margin-top: 18px
   background: #fff;
   cursor: pointer;
 }
-.lib-item:last-child { border-bottom: 0; }
 .lib-item:hover { background: var(--panel); }
 .lib-item:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
-.lib-title { font-size: 15px; font-weight: 600; color: var(--brand); }
-.lib-desc { color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lib-title { font-size: 17px; font-weight: 600; line-height: 1.3; color: var(--brand); }
+.lib-item:hover .lib-title { text-decoration: underline; text-underline-offset: 3px; }
+.lib-desc { color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.lib-when { text-align: right; font-size: 13px; color: var(--faint); }
+
+/* The grid: flat boxes with the name and what it's for. */
+.lib-items.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 12px; margin-top: 26px; border-top: 0; }
+.lib-items.grid .lib-item { display: flex; flex-direction: column; gap: 6px; padding: 18px 18px 20px; border: 1px solid #cfd5df; border-radius: 4px; }
+.lib-items.grid .lib-item:hover { background: #fff; border-color: var(--brand); }
+.lib-items.grid .lib-title { font-size: 16px; }
+.lib-items.grid .lib-when { display: none; }
+.lib-items > .lib-empty { grid-column: 1 / -1; }
+.lib-items:has(> .lib-empty) { border-top: 0; }
+
+/* Phones: the top bar keeps to one line, with just "CSUB" for the title; rows stack. */
+@media (max-width: 560px) {
+  .top { gap: 14px; padding: 0 14px; }
+  .brand-long { display: none; }
+  .lib { padding: 24px 16px 40px; }
+  .lib-views span:not(.icon) { display: none; }
+  .lib-item { grid-template-columns: 1fr; gap: 4px; padding: 14px 0; }
+  .lib-when { text-align: left; }
+}
 .lib-empty { margin: 8px 0; color: var(--muted); }
 .lib-run { height: 100%; overflow: auto; background: #fff; }
 .lib-page { max-width: 640px; margin: 0 auto; padding: 22px 24px 0; }

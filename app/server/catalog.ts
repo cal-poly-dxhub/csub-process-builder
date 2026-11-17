@@ -74,6 +74,8 @@ export interface Catalog {
   create(p: { id: string; json: string; owner: string; note: string; sources: Source[]; by: string }): Promise<Version>; // its v1
   save(v: { id: string; json: string; note: string; sources: Source[]; by: string }): Promise<Version>; // its next version
   publish(id: string, version: number, by: string): Promise<Process>;
+  retitle(id: string, title: string): Promise<void>; // the published name, without publishing again
+  unpublish(id: string): Promise<Process>; // off the Processes screen; every version stays
   putDoc(id: string, doc: Doc, by: string): Promise<DocInfo>;
   removeDoc(id: string, name: string): Promise<void>;
   remove(id: string): Promise<number>; // the process and everything under it; how many rows went
@@ -212,6 +214,23 @@ export class FileCatalog implements Catalog {
       if (!p || !v) throw new Error(`No version ${version} of "${id}"`);
       p.published = { version, title: v.title, description: v.description, at: now(), by };
       return processOf(p);
+    });
+  }
+
+  unpublish(id: string) {
+    return this.change((rows) => {
+      const p = FileCatalog.processRow(rows, id);
+      if (!p) throw new Error(`No process "${id}"`);
+      delete p.published;
+      return processOf(p);
+    });
+  }
+
+  retitle(id: string, title: string) {
+    return this.change((rows) => {
+      const p = FileCatalog.processRow(rows, id);
+      if (!p?.published) throw new Error(`"${id}" isn't published`);
+      p.published.title = title;
     });
   }
 
@@ -385,6 +404,43 @@ export class TableCatalog implements Catalog {
       }),
     );
     return processOf(out.Attributes as ProcessRow);
+  }
+
+  async unpublish(id: string) {
+    try {
+      const out = await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { id, row: PROCESS },
+          UpdateExpression: "REMOVE #p",
+          ConditionExpression: "attribute_exists(#id)",
+          ExpressionAttributeNames: { "#p": "published", "#id": "id" },
+          ReturnValues: "ALL_NEW",
+        }),
+      );
+      return processOf(out.Attributes as ProcessRow);
+    } catch (e) {
+      if ((e as Error).name === "ConditionalCheckFailedException") throw new Error(`No process "${id}"`);
+      throw e;
+    }
+  }
+
+  async retitle(id: string, title: string) {
+    try {
+      await this.db.send(
+        new UpdateCommand({
+          TableName: this.table,
+          Key: { id, row: PROCESS },
+          UpdateExpression: "SET #p.#t = :t",
+          ConditionExpression: "attribute_exists(#p)",
+          ExpressionAttributeNames: { "#p": "published", "#t": "title" },
+          ExpressionAttributeValues: { ":t": title },
+        }),
+      );
+    } catch (e) {
+      if ((e as Error).name === "ConditionalCheckFailedException") throw new Error(`"${id}" isn't published`);
+      throw e;
+    }
   }
 
   async putDoc(id: string, doc: Doc, by: string) {

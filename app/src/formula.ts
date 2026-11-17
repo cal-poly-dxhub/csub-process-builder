@@ -4,7 +4,8 @@
 //
 // Every answer and fact is declared with its type, so a misspelled name or a text-vs-number
 // mistake is caught before anything runs. Whole numbers and decimals mix like a spreadsheet:
-// CEL keeps them apart, so `total / 7` would otherwise fail.
+// CEL keeps them apart, so `total / 7` would otherwise fail. Numbers round and format like a
+// spreadsheet too: round, floor, ceil, fixed and money.
 
 import { Environment } from "@marcbachmann/cel-js";
 import type { Path } from "./types.ts";
@@ -107,6 +108,16 @@ export function environment(process: unknown): Environment {
     env.registerOperator(`double ${op} int`, (a: number, b: bigint) => math(op, a, Number(b)));
     env.registerOperator(`int ${op} double`, (a: bigint, b: number) => math(op, Number(a), b));
   }
+  // round(x), round(x, 2), floor(x), ceil(x) give a number; fixed(87.5, 2) is "87.50" and
+  // money(1234.5) is "$1,234.50", text for a form.
+  for (const t of ["double", "int"]) {
+    env.registerFunction(`round(${t}): double`, (x: number | bigint) => roundTo(Number(x), 0));
+    env.registerFunction(`round(${t}, int): double`, (x: number | bigint, places: bigint) => roundTo(Number(x), Number(places)));
+    env.registerFunction(`floor(${t}): double`, (x: number | bigint) => Math.floor(clean(Number(x))));
+    env.registerFunction(`ceil(${t}): double`, (x: number | bigint) => Math.ceil(clean(Number(x))));
+    env.registerFunction(`fixed(${t}, int): string`, (x: number | bigint, places: bigint) => roundTo(Number(x), Number(places)).toFixed(Number(places)));
+    env.registerFunction(`money(${t}): string`, (x: number | bigint) => money(Number(x)));
+  }
   // A name is declared once; if a fact clashes with an answer, the checker reports it and the answer wins here.
   const declared = new Set<string>();
   for (const n of [...answersOf(process).values(), ...factsOf(process).values()]) {
@@ -115,6 +126,21 @@ export function environment(process: unknown): Environment {
     env.registerVariable(n.name, n.type);
   }
   return env;
+}
+
+// Decimal arithmetic leaves noise past the 15th digit: 3 * 1.15 is 3.4499999999999997. Cut there,
+// it's 3.45 again, so 3.45 rounds up and 3.0000000000000004 doesn't ceil to 4.
+const clean = (x: number) => Number(x.toPrecision(15));
+
+// Half away from zero, like a spreadsheet: round(2.5) is 3, round(-2.5) is -3.
+function roundTo(x: number, places: number): number {
+  const shift = 10 ** places;
+  return (Math.sign(x) * Math.round(clean(Math.abs(x) * shift))) / shift;
+}
+
+function money(x: number): string {
+  const cents = roundTo(x, 2);
+  return `${cents < 0 ? "-" : ""}$${Math.abs(cents).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
 // Why a formula can't run, or undefined if it can. A condition must come out true or false.
@@ -150,15 +176,39 @@ function firstLine(e: unknown): string {
   return message.split("\n")[0];
 }
 
-// "{{total}}" in text becomes the answer or fact. A file shows its name.
-export const TEMPLATE = /\{\{\s*(\w+)\s*\}\}/g;
+// "{{total}}" in text becomes the answer or fact; "{{due[period]}}", any formula an arrow could
+// use, becomes what it works out to. A file shows its name; something not answered yet, nothing.
+export const TEMPLATE = /\{\{\s*([^{}]+?)\s*\}\}/g;
+export const PLAIN_NAME = /^\w+$/;
 
-export function fill(text: string, values: Record<string, unknown>): string {
-  return text.replace(TEMPLATE, (_, name: string) => show(values[name]));
+export function fill(text: string, values: Record<string, unknown>, env?: Environment): string {
+  return text.replace(TEMPLATE, (whole, inside: string) => {
+    if (PLAIN_NAME.test(inside)) return show(values[inside]);
+    if (!env) return whole;
+    try {
+      return show(env.evaluate(inside, values));
+    } catch {
+      return "";
+    }
+  });
+}
+
+// Why a formula in text can't be shown, or undefined if it can. Unlike a condition, it can come
+// out as anything.
+export function valueProblem(env: Environment, formula: string): string | undefined {
+  let result;
+  try {
+    result = env.check(formula);
+  } catch (e) {
+    return firstLine(e);
+  }
+  return result.valid ? undefined : firstLine(result.error);
 }
 
 export function show(value: unknown): string {
-  if (value === undefined || value === null) return "";
+  if (value === undefined || value === null || value instanceof Map) return "";
   if (isObj(value) && typeof value.file === "string") return value.file;
+  // A whole number shows as is, every digit (it may be an ID); a decimal without its noise.
+  if (typeof value === "number" && !Number.isInteger(value)) return String(clean(value));
   return String(value);
 }

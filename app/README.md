@@ -30,9 +30,10 @@ The page, `src/`:
 | `read.ts` | Reads the JSON, keeping where each block sits in the text |
 | `check.ts` | Lists every problem: the schema per block type, then the rules below |
 | `formula.ts` | Formulas: the answers and facts they can use, checking and running them |
-| `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF |
+| `paths.ts` | Walks every way through a process, as a run would, for formulas that read an answer the run doesn't have yet |
+| `sources.ts` | A process's documents: every File and Fill form names one it has, and every mapped field is in that PDF and takes its value (a checkbox can follow a condition, like `{{type == 'new'}}`) |
 | `types.ts` | The block format as TypeScript, kept in step with `process.schema.json` |
-| `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like |
+| `model.ts` | Blocks to boxes and arrows. The one place that says what each block looks like. Checks to the same block are one "9 checks" arrow that lists them when clicked |
 | `layout.ts` | Sizes boxes and labels to their text, then ELK places them |
 | `render.ts` | Draws the result as SVG |
 | `inspector.ts` | Click a box on the diagram: its text, to change. Formulas, ids and documents show but don't change here |
@@ -40,7 +41,8 @@ The page, `src/`:
 | `runview.ts` | A run, one step at a time: what's new since the last answer, the next thing to answer, the answers so far (each with Change). The Run tab and the Processes screen both use it |
 | `files.ts` | Fills PDFs in the browser |
 | `aiview.ts` | The Process Assistant, the Build screen's left side |
-| `library.ts` | The Processes screen: the published processes, a search, and going through one |
+| `aistep.ts` | AI steps in a run: one call each time a step is reached, its files sent along, the result recorded as a draft |
+| `library.ts` | The Processes screen: the published processes as a list or a grid, a search, and going through one |
 | `people.ts` | Settings, for builders: People, who can sign in, and inviting someone |
 | `auth.ts`, `gate.ts` | Sign-in: the page talks to Cognito itself (SRP), and the sign-in, new-password and forgot-password screens |
 | `api.ts` | The page's calls to the server, with the sign-in token |
@@ -60,9 +62,11 @@ The server, `server/`:
 | `catalog.ts` | Every process with its versions and document records: the DynamoDB table, or a local file offline |
 | `docs.ts` | Each process's document files: the S3 bucket deployed, `.data/docs/<process id>/` locally (not in git) |
 | `agent.ts` | The AI: edits one process's JSON, seeing its documents and its problems |
+| `marks.ts` | The copy of a fillable PDF the AI sees: a number on every field's box, so a field named "Check Box29" can be matched to its label on the page |
+| `steps.ts` | One AI step of a run: a tool shaped like the next step, and only the answers that fit it |
 | `prompt.ts` | The instructions it works from, with the schema |
 | `model.ts` | Claude on Bedrock, or the scripted fake |
-| `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, cached per page text |
+| `samples.ts` | Demo only: made-up answers for any other process's forms, from its own model call, checked against the fields and rules, kept per form (`src/formkey.ts`): rewording doesn't make a new set |
 
 Everything else:
 
@@ -83,7 +87,10 @@ engine replays it from the start every time, so Back drops the last line and an 
 mid-run is just a replay; lines that no longer fit turn gray. Answers now is the notebook boiled
 down to one value per name, and with the facts it's what formulas, `{{text}}`, forms and AI steps
 read. An AI step's result is a draft: it prefills the next Ask, and no formula reads it until the
-person confirms. In the demo there's no model yet, so you play it.
+person confirms. Reaching one calls the model (`src/aistep.ts`, `server/steps.ts`): it gets the step's
+instructions, only the answers the step names and the PDFs or pictures among them, and answers with a
+tool shaped like the next step; only what fits that step comes back. It fails to an empty next step.
+Staff get the published step; on the Run tab, builders try the page they're editing.
 
 | Type | Kind | Drawn as |
 |---|---|---|
@@ -111,6 +118,10 @@ written in it, so the checker enforces them:
   row matches real values, and every combination has a row
 - Every formula parses, uses only answers and facts that exist, with the right types, and comes
   out true or false (CEL, see `src/formula.ts`). Every `{{name}}` in text is an answer or a fact
+- Every formula reads only answers the run has by then, whichever way it came (`src/paths.ts`).
+  Testing the way first is fine (`prior == 'back' && last_period == ''`), and so is an earlier
+  arrow that takes that way elsewhere. A blank optional text, date or choice is `''`, so it can be
+  tested; a blank optional number or file has no value, so a formula can't read one
 
 **The catalog.** One DynamoDB table (`admin-assistant` deployed, `admin-assistant-catalog` for
 local work), with everything filed under its process id (`docs/platform.drawio`, page 7):
@@ -122,8 +133,9 @@ local work), with everything filed under its process id (`docs/platform.drawio`,
 | student-hire | `doc#form-105.pdf` | A document's record: size, fingerprint, PDF fields. The file is in the documents bucket, or `.data/docs/` locally |
 
 Opening a process is one query. The `processes` index holds only the `process` rows, so the list
-is one query too. Versions never change: Save makes a new one, and going back is opening an old one
-and saving it. Publish marks a saved version as the one the Processes tab runs; `/api/published`
+is one query too. Versions never change: an edit is saved as a new one when the builder closes the
+box editor or moves on (main.ts, `flush`), and Restore saves an old one again as the newest. Publish
+marks a version as the one the Processes tab runs; `/api/published`
 lists those. Who saved or published is the signed-in person's email; locally, with no sign-in, it's
 `ADMIN_ASSISTANT_USER` (default "Local user").
 

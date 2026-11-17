@@ -17,6 +17,9 @@ ai:
   # Extended thinking. Off by default: in the baseline eval it passed every scenario thinking did,
   # several times faster and cheaper.
   thinking: false
+  # AI steps in a run: when a process reaches one, the model reads the answers (and files) the step
+  # names and fills in the next step for the person to check. Off, the next step starts empty.
+  run_steps: true
 
 api:
   # How long one request may run. An AI run takes a few minutes; 15 is Lambda's most.

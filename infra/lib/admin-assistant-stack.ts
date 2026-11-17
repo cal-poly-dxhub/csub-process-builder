@@ -124,6 +124,7 @@ export class AdminAssistantStack extends Stack {
         ADMIN_ASSISTANT_SEED: "0", // the examples aren't seeded; copy-catalog brings the real catalog
         ADMIN_ASSISTANT_MODEL: config.ai.model,
         ADMIN_ASSISTANT_THINKING: config.ai.thinking ? "on" : "off",
+        ADMIN_ASSISTANT_RUN_STEPS: config.ai.runSteps ? "on" : "off",
       },
     });
     table.grantReadWriteData(api);

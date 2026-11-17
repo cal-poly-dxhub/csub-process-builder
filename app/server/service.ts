@@ -20,6 +20,7 @@ export interface Options {
   data: string; // local data: documents, and the catalog file when offline
   offline: boolean; // no AWS: the catalog is a local file
   fakeModel: boolean; // a scripted model, for tests; never calls Bedrock
+  runSteps: boolean; // AI steps in a run call the model (config.yaml's ai.run_steps)
   profile: string;
   region: string;
   table: string;
@@ -38,6 +39,7 @@ export function optionsFrom(env: NodeJS.ProcessEnv, root: string): Options {
     data: env.ADMIN_ASSISTANT_DATA ? path.resolve(root, env.ADMIN_ASSISTANT_DATA) : path.join(root, ".data"),
     offline: env.ADMIN_ASSISTANT_OFFLINE === "1",
     fakeModel: env.ADMIN_ASSISTANT_FAKE_MODEL === "1",
+    runSteps: env.ADMIN_ASSISTANT_RUN_STEPS !== "off",
     profile: env.ADMIN_ASSISTANT_AWS_PROFILE ?? "csub-admin",
     region: env.ADMIN_ASSISTANT_AWS_REGION ?? env.AWS_REGION ?? "us-west-2",
     table: env.ADMIN_ASSISTANT_TABLE ?? "admin-assistant-catalog",

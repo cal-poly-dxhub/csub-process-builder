@@ -10,7 +10,7 @@ import { parse } from "yaml";
 export interface Config {
   region: string;
   catalog: { tableName: string };
-  ai: { model: string; thinking: boolean };
+  ai: { model: string; thinking: boolean; runSteps: boolean };
   api: { timeoutMinutes: number; memoryMb: number; logRetention: logs.RetentionDays };
 }
 
@@ -51,7 +51,7 @@ export function loadConfig(file = FILE): Config {
   const config: Config = {
     region: text("region"),
     catalog: { tableName: text("catalog", "table_name") },
-    ai: { model: text("ai", "model"), thinking: yesNo("ai", "thinking") },
+    ai: { model: text("ai", "model"), thinking: yesNo("ai", "thinking"), runSteps: yesNo("ai", "run_steps") },
     api: {
       timeoutMinutes: whole(1, 15, "api", "timeout_minutes"),
       memoryMb: whole(128, 10240, "api", "memory_mb"),

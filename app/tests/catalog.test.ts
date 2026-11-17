@@ -8,7 +8,8 @@ import { DeleteTableCommand, type DynamoDBClient } from "@aws-sdk/client-dynamod
 import { ensureTable, FileCatalog, TableCatalog, titleOf, type Catalog } from "../server/catalog.ts";
 import { dynamo, optionsFrom } from "../server/service.ts";
 import { DocStore } from "../server/docs.ts";
-import { sourceProblems, type Doc } from "../src/sources.ts";
+import { environment, fill } from "../src/formula.ts";
+import { checkboxValue, sourceProblems, type Doc } from "../src/sources.ts";
 
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "blocks-test-"));
 const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x));
@@ -63,6 +64,29 @@ function catalogChecks(make: () => Catalog) {
     await c.publish("a", 2, by);
     expect((await c.open("a"))!.process.published?.version).toBe(2);
     await expect(c.publish("a", 9, by)).rejects.toThrow('No version 9 of "a"');
+  });
+
+  test("unpublishing takes it off the Processes list and keeps every version", async () => {
+    const c = make();
+    await make1(c, "a", "Alpha");
+    await c.save({ id: "a", json: '{"title":"Alpha two"}', note: "n", sources: [], by });
+    await c.publish("a", 2, by);
+    const p = await c.unpublish("a");
+    expect(p.published).toBeUndefined();
+    expect(await c.published()).toEqual([]);
+    expect((await c.open("a"))!.versions.map((v) => v.version)).toEqual([2, 1]);
+    await expect(c.unpublish("nope")).rejects.toThrow('No process "nope"');
+  });
+
+  test("retitling changes only the name staff see: same published version, same date", async () => {
+    const c = make();
+    await make1(c, "a", "Alpha");
+    await make1(c, "b", "Beta");
+    const before = (await c.publish("a", 1, by)).published!;
+    await c.retitle("a", "Aardvark");
+    expect((await c.published()).map((x) => x.published)).toEqual([{ ...before, title: "Aardvark" }]);
+    await expect(c.retitle("b", "Bee")).rejects.toThrow(`"b" isn't published`);
+    expect((await c.open("b"))!.process.published).toBeUndefined();
   });
 
   test("deleting a process takes every row under it, and nothing else", async () => {
@@ -144,6 +168,8 @@ describe.skipIf(!process.env.ADMIN_ASSISTANT_TEST_DYNAMO)("catalog (DynamoDB, a 
       create: (p) => strip(() => c.create({ ...p, id: id(p.id) })),
       save: (v) => strip(() => c.save({ ...v, id: id(v.id) })),
       publish: (x, v, b) => strip(() => c.publish(id(x), v, b)),
+      retitle: (x, t) => strip(() => c.retitle(id(x), t)),
+      unpublish: (x) => strip(() => c.unpublish(id(x))),
       putDoc: (x, d, b) => strip(() => c.putDoc(id(x), d, b)),
       removeDoc: (x, name) => c.removeDoc(id(x), name),
       remove: (x) => c.remove(id(x)),
@@ -214,5 +240,25 @@ describe("source files", () => {
     expect(withMap([{ field: "alcohol", value: "Yes" }, { field: "alcohol", value: "off" }], box)).toEqual([]);
     expect(withMap([{ field: "alcohol", value: "maybe" }], box)).toEqual(['"maybe" isn\'t something "alcohol" can take: Yes or No']);
     expect(withMap([{ field: "Approver Signature", value: "x" }], box)).toEqual(['"Approver Signature" in hospitality-request.pdf is a signature field; leave it out']);
+  });
+
+  test("a checkbox can follow a condition, so one question ticks the right box of several", () => {
+    const withMap = (map: { field: string; value: string }[]) => {
+      const p = copy(hospitality);
+      (p.blocks.find((b) => b.type === "fill_form") as { map: unknown }).map = map;
+      return sourceProblems(p, [{ ...docs[0], fields: [...docs[0].fields!, { name: "Check Box7", type: "checkbox" as const }] }]).map((x) => x.message);
+    };
+    expect(withMap([{ field: "Check Box7", value: "{{items == 'alcohol'}}" }, { field: "Check Box7", value: "{{funding == 'state' && total > 100}}" }])).toEqual([]);
+    expect(withMap([{ field: "Check Box7", value: "{{items}}" }])).toEqual(['items can be "food", "alcohol", but "Check Box7" takes Yes or No']);
+    expect(withMap([{ field: "Check Box7", value: "{{total}}" }])).toEqual([
+      '"Check Box7" is a checkbox: fill it with Yes or No, or a condition that is true when it\'s ticked, like {{type == \'new\'}}. This one: A condition comes out true or false, not double',
+    ]);
+    expect(withMap([{ field: "Check Box7", value: "{{itmes == 'alcohol'}}" }])).toEqual([
+      '"Check Box7" is a checkbox: fill it with Yes or No, or a condition that is true when it\'s ticked, like {{type == \'new\'}}. This one: Unknown variable: itmes',
+    ]);
+    // In a run, the condition comes out true or false, which ticks the box or leaves it.
+    const env = environment(hospitality);
+    expect(checkboxValue(fill("{{items == 'alcohol'}}", { items: "alcohol" }, env))).toBe(true);
+    expect(checkboxValue(fill("{{items == 'alcohol'}}", { items: "food" }, env))).toBe(false);
   });
 });

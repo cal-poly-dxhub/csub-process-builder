@@ -1,6 +1,6 @@
 // The block editor: click a box on the diagram and every piece of its text a person reads can be
 // changed here, the title oval for the process's own. Each change goes straight into the page (its
-// JSON), so the diagram redraws and Save keeps it as a new version. Ids, types, formulas and
+// JSON), so the diagram redraws; closing it saves a new version (main.ts). Ids, types, formulas and
 // documents show but can't be changed here: one wrong character in a formula can quietly change
 // which path people take.
 
@@ -187,7 +187,7 @@ export function renderInspector(root: HTMLElement, process: unknown, target: Tar
     ),
     problemList(problemsFor(problems, target, index)),
     el("div", { class: "insp-body" }, ...parts),
-    el("p", { class: "insp-foot" }, locked ? "The Process Assistant is editing; wait for it to finish." : "Changes show on the diagram right away. Save keeps them as a new version."),
+    el("p", { class: "insp-foot" }, locked ? "The Process Assistant is editing; wait for it to finish." : "Changes show on the diagram right away and are saved when you close this."),
   );
   return true;
 }

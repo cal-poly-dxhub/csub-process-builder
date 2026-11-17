@@ -3,6 +3,7 @@
 // body (CloudFront's signed origin requests need it); locally neither is needed, so neither is sent.
 
 import type { Auth } from "./auth.ts";
+import type { Values } from "./engine.ts";
 import type { Doc } from "./sources.ts";
 
 export interface Published {
@@ -102,6 +103,8 @@ export const api = {
   get: (id: string, version: number) => call<Version>("GET", `${p(id)}/v/${version}`),
   save: (id: string, json: string, note: string) => call<Version>("POST", `${p(id)}/v`, { json, note }),
   publish: (id: string, version: number) => call<Process>("POST", `${p(id)}/publish`, { version }),
+  rename: (id: string, title: string) => call<Version>("POST", `${p(id)}/rename`, { title }),
+  unpublish: (id: string) => call<Process>("DELETE", `${p(id)}/publish`),
   deleteProcess: (id: string) => call<{ ok: true; rows: number }>("DELETE", p(id)),
   docs: (id: string) => call<DocInfo[]>("GET", `${p(id)}/docs`),
   // Three calls: where to put the bytes, the bytes, then the file's record.
@@ -131,6 +134,18 @@ export const api = {
   setBuilder: (email: string, builder: boolean) => call<{ ok: true }>("PUT", `/api/people/${encodeURIComponent(email)}`, { builder }),
   // Demo only: made-up answers for this page text's forms, for the Run tab's Autofill button.
   demoSamples: (id: string, json: string) => call<{ samples: Record<string, string>; problems: string[]; cached: boolean }>("POST", `${p(id)}/demo-samples`, { json }),
+  // One AI step of a run: what it drafts for the next step. Keepalive lines while it works, then
+  // the result.
+  aiStep: async (id: string, block: string, body: { json?: string; inputs: Values; files: Record<string, { file: string; type: string; data: string }> }): Promise<{ draft: Values; cost: number }> => {
+    const url = `${p(id)}/steps/${encodeURIComponent(block)}`;
+    const text = JSON.stringify(body);
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json", ...(await headersFor(url, text)) }, body: text });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `${res.status} ${res.statusText}`);
+    const events = (await res.text()).split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as { type: string; draft?: Values; cost?: number; message?: string });
+    const last = events.filter((e) => e.type !== "keepalive").pop();
+    if (last?.type !== "done") throw new Error(last?.message ?? "The step didn't finish");
+    return { draft: last.draft ?? {}, cost: last.cost ?? 0 };
+  },
   // The AI's run, streamed one JSON line per event.
   aiStream: async (id: string, body: { json: string; request: string; history: unknown[] }, signal: AbortSignal): Promise<Response> => {
     const url = `${p(id)}/ai`;
