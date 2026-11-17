@@ -7,7 +7,7 @@
 | [Overview](#overview) | What this is and who it is for |
 | [Description](#description) | Technology stack and repository structure |
 | [Architecture](#architecture) | Diagram and how a request travels |
-| [Deployment](#deployment) | Prerequisites, deploy steps, and the first sign-in |
+| [Deployment](#deployment) | Where to find the deploy guide |
 | [Configuration Reference](#configuration-reference) | `config.yaml` settings |
 | [Usage](#usage) | Building a process, going through one, and inviting people |
 | [License](#license) | Project licensing details |
@@ -49,8 +49,9 @@ the forms filled in from their answers.
   it works: the file map, how a run works, the catalog, the AI, and the eval
 - `infra/` the CDK app
 - `config.yaml` the region, the catalog table, the model, and the Lambda's limits
-- `docs/` the diagrams: [`platform.drawio`](docs/platform.drawio), from using the app to the AWS
-  layout, with its two AWS pages exported as pictures
+- `docs/` the [deploy guide](docs/deploy.md) and the diagrams:
+  [`platform.drawio`](docs/platform.drawio), from using the app to the AWS layout, with its two AWS
+  pages exported as pictures
 
 ## Architecture
 
@@ -68,42 +69,9 @@ Lambda request takes 6 MB at most, and a form can be 20 MB.
 
 ## Deployment
 
-**Prerequisites:** AWS credentials for an account and region bootstrapped for CDK (`us-west-2`
-here), Bedrock model access for Claude Sonnet 5.5, Node.js 22, and the AWS CLI. No Docker: the
-page and the Lambda are built on the machine with Vite and esbuild.
-
-**Steps.** Check [`config.yaml`](config.yaml) first: the region, the table's name and the model
-are there. Then:
-
-```bash
-(cd app && npm install)                  # the deploy builds the page and the Lambda from app/
-cd infra && npm install
-aws sso login --profile csub-admin
-AWS_PROFILE=csub-admin npx cdk diff      # builds the page and the Lambda, then shows what would change
-AWS_PROFILE=csub-admin npx cdk deploy    # the stack: admin-assistant
-```
-
-`cdk deploy` provisions everything: the site bucket and CloudFront, the Lambda and its Function
-URL, the Cognito pool and its `builders` group, the catalog table, the documents bucket, and the
-Parameter Store value that tells the Lambda which pool to trust.
-
-**The first builder.** Self-signup is off, so the first person is invited from the command line,
-in `app/`. After that, builders invite people from Settings.
-
-```bash
-npm run invite -- you@csub.edu --builder     # Cognito emails a temporary password
-```
-
-**Updating.** Change the code or `config.yaml`, then `cdk deploy` again. The table, the bucket and
-the sign-ins are untouched.
-
-**Tearing down.** `cdk destroy` removes the stack but keeps the catalog table, the documents
-bucket and the user pool on purpose: they hold the only copy of the processes, their files and
-the sign-ins. Delete them by hand if you mean to.
-
-**Outputs worth keeping:** `SiteUrl` is the app. `UserPoolId` and `ClientId` are the sign-in.
-`TableName` and `DocumentsBucket` are where the processes and their files live. `ApiFunctionUrl`
-is the Lambda's own address, which only CloudFront can call.
+**[`docs/deploy.md`](docs/deploy.md) is the deploy guide**: the prerequisites, `cdk deploy`, inviting
+the first builder, signing in to check it, updating, and tearing down. It needs Node.js 22, the AWS
+CLI and Bedrock access to Claude, and takes about 5 minutes.
 
 ## Configuration Reference
 
