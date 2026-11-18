@@ -20,37 +20,56 @@ export interface Verifier {
 
 export class Unauthorized extends Error {}
 
-// One pool, one app client. The ID token carries the email and the groups.
+export interface Claims {
+  email?: unknown;
+  email_verified?: unknown;
+  "cognito:groups"?: unknown;
+}
+
+// Who a checked token says is calling. The email names them everywhere (who saved a version, who
+// published), so it has to be one Cognito has verified. The pool already keeps people from
+// changing their own email (infra/); this refuses a token that carries an unverified one anyway.
+// Builder or not comes from the groups, which belong to the account, never from the email.
+export function whoOf(claims: Claims): Who {
+  const email = typeof claims.email === "string" ? claims.email : "";
+  if (!email) throw new Unauthorized("The sign-in has no email address.");
+  // A boolean in the ID tokens Cognito issues; the string form is taken too, as some sign-ins send it.
+  if (claims.email_verified !== true && claims.email_verified !== "true") {
+    throw new Unauthorized("This sign-in's email address isn't verified, so it can't be used here. Ask a builder to check your account.");
+  }
+  const groups = Array.isArray(claims["cognito:groups"]) ? claims["cognito:groups"] : [];
+  return { email, builder: groups.includes(BUILDERS) };
+}
+
+// One pool, one app client. The ID token carries the email, whether it's verified, and the groups.
 export function cognitoVerifier(userPoolId: string, clientId: string): Verifier {
   const verifier = CognitoJwtVerifier.create({ userPoolId, tokenUse: "id", clientId });
   return {
     async verify(token) {
-      let payload: { email?: unknown; "cognito:groups"?: unknown };
+      let claims: Claims;
       try {
-        payload = await verifier.verify(token);
+        claims = await verifier.verify(token);
       } catch {
         throw new Unauthorized("The sign-in didn't verify. Sign in again.");
       }
-      const email = typeof payload.email === "string" ? payload.email : "";
-      if (!email) throw new Unauthorized("The sign-in has no email address.");
-      const groups = Array.isArray(payload["cognito:groups"]) ? payload["cognito:groups"] : [];
-      return { email, builder: groups.includes(BUILDERS) };
+      return whoOf(claims);
     },
   };
 }
 
-// For the browser checks only (ADMIN_ASSISTANT_AUTH=fake): the token's payload, taken at its word.
+// For the browser checks only (ADMIN_ASSISTANT_AUTH=fake): the token's payload, taken at its word,
+// then the same rules as a real one.
 export function fakeVerifier(): Verifier {
   return {
     async verify(token) {
+      let claims: Claims;
       try {
-        const payload = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as { email?: unknown; "cognito:groups"?: unknown };
-        if (typeof payload.email !== "string") throw new Error("no email");
-        const groups = Array.isArray(payload["cognito:groups"]) ? payload["cognito:groups"] : [];
-        return { email: payload.email, builder: groups.includes(BUILDERS) };
+        claims = JSON.parse(Buffer.from(token.split(".")[1] ?? "", "base64url").toString("utf8")) as Claims;
+        if (!claims || typeof claims !== "object") throw new Error("not an object");
       } catch {
         throw new Unauthorized("Not a usable token");
       }
+      return whoOf(claims);
     },
   };
 }

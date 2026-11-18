@@ -7,7 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
 import { route } from "../server/api.ts";
-import { fakeVerifier, whoFrom, type Who } from "../server/auth.ts";
+import { fakeVerifier, Unauthorized, whoFrom, type Who } from "../server/auth.ts";
 import { optionsFrom, start, type Service } from "../server/service.ts";
 
 const ROOT = path.join(__dirname, "..");
@@ -94,13 +94,31 @@ describe("who may do what", () => {
     const req = (header?: string) => ({ headers: header === undefined ? {} : { "x-admin-token": header } }) as unknown as http.IncomingMessage;
     await expect(whoFrom(req(), verifier)).rejects.toThrow("Sign in first.");
     await expect(whoFrom(req("nonsense"), verifier)).rejects.toThrow("Not a usable token");
-    expect(await whoFrom(req(`Bearer ${token({ email: "a@example.edu", "cognito:groups": ["builders"] })}`), verifier)).toEqual({ email: "a@example.edu", builder: true });
-    expect(await whoFrom(req(token({ email: "b@example.edu" })), verifier)).toEqual({ email: "b@example.edu", builder: false });
+    expect(await whoFrom(req(`Bearer ${token({ email: "a@example.edu", email_verified: true, "cognito:groups": ["builders"] })}`), verifier)).toEqual({ email: "a@example.edu", builder: true });
+    expect(await whoFrom(req(token({ email: "b@example.edu", email_verified: true })), verifier)).toEqual({ email: "b@example.edu", builder: false });
+    expect(await whoFrom(req(token({ email: "c@example.edu", email_verified: "true" })), verifier)).toEqual({ email: "c@example.edu", builder: false });
+  });
+
+  // Someone who changed their account's email to a builder's: Cognito marks it unverified. Refused,
+  // so they can't sign anything as the builder; and builder or not was never the email's to say.
+  test("the token header: an email that isn't verified is refused", async () => {
+    const verifier = fakeVerifier();
+    const token = (payload: object) => `h.${Buffer.from(JSON.stringify(payload)).toString("base64url")}.s`;
+    const req = (payload: object) => ({ headers: { "x-admin-token": token(payload) } }) as unknown as http.IncomingMessage;
+    for (const claims of [
+      { email: "pat@example.edu", email_verified: false },
+      { email: "pat@example.edu" },
+      { email: "pat@example.edu", email_verified: false, "cognito:groups": ["builders"] },
+      { email_verified: true },
+    ]) {
+      await expect(whoFrom(req(claims), verifier)).rejects.toBeInstanceOf(Unauthorized);
+    }
+    await expect(whoFrom(req({ email: "pat@example.edu", email_verified: false }), verifier)).rejects.toThrow("isn't verified");
   });
 
   test("people: locally, just the one builder and no inviting", async () => {
     who = BUILDER;
-    expect((await call("GET", "/api/people")).data).toEqual([{ email: "Local user", builder: true, status: "Signed up", invitedAt: "" }]);
+    expect((await call("GET", "/api/people")).data).toEqual([{ id: "Local user", email: "Local user", builder: true, status: "Signed up", invitedAt: "" }]);
     const invited = await call("POST", "/api/people", { email: "x@example.edu", builder: true });
     expect(invited.status).toBe(400);
     expect(invited.data.error).toContain("no sign-in locally");

@@ -42,6 +42,7 @@ export interface Opened {
   docs: DocInfo[];
 }
 export interface Person {
+  id: string; // the account's own id; builder changes go by it
   email: string;
   builder: boolean;
   status: string;
@@ -131,7 +132,7 @@ export const api = {
   },
   people: () => call<Person[]>("GET", "/api/people"),
   invite: (email: string, builder: boolean) => call<Person>("POST", "/api/people", { email, builder }),
-  setBuilder: (email: string, builder: boolean) => call<{ ok: true }>("PUT", `/api/people/${encodeURIComponent(email)}`, { builder }),
+  setBuilder: (id: string, builder: boolean) => call<{ ok: true }>("PUT", `/api/people/${encodeURIComponent(id)}`, { builder }),
   // Demo only: made-up answers for this page text's forms, for the Run tab's Autofill button.
   demoSamples: (id: string, json: string) => call<{ samples: Record<string, string>; problems: string[]; cached: boolean }>("POST", `${p(id)}/demo-samples`, { json }),
   // One AI step of a run: what it drafts for the next step. Keepalive lines while it works, then

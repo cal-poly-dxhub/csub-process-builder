@@ -134,7 +134,7 @@ function plain(e: Error): Error {
 function fake(): Auth {
   const KEY = "blocks-fake-session";
   const make = (email: string) => {
-    const payload = { email, "cognito:groups": email.includes("builder") ? [BUILDERS] : [], exp: Math.floor(Date.now() / 1000) + 3600 };
+    const payload = { email, email_verified: true, "cognito:groups": email.includes("builder") ? [BUILDERS] : [], exp: Math.floor(Date.now() / 1000) + 3600 };
     return `fake.${btoa(JSON.stringify(payload)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")}.sig`;
   };
   const get = () => localStorage.getItem(KEY);
