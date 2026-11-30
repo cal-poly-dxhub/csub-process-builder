@@ -3,11 +3,12 @@
 // (lambda.ts). Every call comes with who's calling; builders can do everything, anyone else can
 // only read and run what's published.
 
+import { randomUUID } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { applyEdits, modify } from "jsonc-parser";
 import type { Plugin } from "vite";
 import { DEFAULT_REQUEST } from "../src/aiview.ts";
-import { edit } from "./agent.ts";
+import { busy, edit } from "./agent.ts";
 import { fakeVerifier, Unauthorized, whoFrom, type Who } from "./auth.ts";
 import { sourcesOf, type Version } from "./catalog.ts";
 import { formKey } from "../src/formkey.ts";
@@ -73,18 +74,48 @@ export function skeleton(id: string, title: string): string {
   );
 }
 
-// Plain words for the errors people will actually hit.
-export function explain(e: unknown): [number, string] {
+// An error for the log: its stack, and what caused it, which is often where AWS's own words are.
+export function details(e: unknown): string {
+  const lines: string[] = [];
+  for (let x = e, depth = 0; x && depth < 5; x = (x as { cause?: unknown }).cause, depth++) {
+    lines.push(`${depth ? "  caused by: " : ""}${(x as Error).stack ?? String(x)}`);
+  }
+  return lines.join("\n");
+}
+
+// The AWS login is missing or has run out: the SDKs' own errors for it, by name, never a word in a
+// message (Bedrock's "Too many tokens" when it's busy is not a sign-in problem).
+const SIGNED_OUT = new Set(["CredentialsProviderError", "TokenProviderError", "ExpiredToken", "ExpiredTokenException", "UnrecognizedClientException", "InvalidClientTokenId"]);
+// AWS too busy: DynamoDB, S3 or Cognito. Bedrock's busy errors come through busy() instead.
+const AWS_BUSY = new Set(["ThrottlingException", "TooManyRequestsException", "ProvisionedThroughputExceededException", "RequestLimitExceeded", "SlowDown"]);
+
+// Plain words for the errors people will actually hit, and a third value, a reference, when the
+// words hide what happened. Locally (`npm run dev`) the developer gets what to run and AWS's own
+// message. Deployed, people get plain words only: AWS's messages can name the account and its
+// roles. Anything unexpected gets a reference, and the caller logs it next to the details.
+export function explain(e: unknown, local = !process.env.AWS_LAMBDA_FUNCTION_NAME): [number, string, string?] {
   if (e instanceof HttpError) return [e.status, e.message];
   if (e instanceof Unauthorized) return [401, e.message];
   const name = (e as { name?: string }).name ?? "";
+  const status = (e as { status?: number }).status;
   const message = (e as Error).message ?? String(e);
-  if (/Token|SSO|expired|credential/i.test(name + message)) {
-    return [503, `AWS sign-in needed. Run: aws sso login --profile ${process.env.AWS_PROFILE ?? "csub-admin"}  (${message})`];
+  // The SDKs' sign-in error, here or as the cause: the Bedrock SDK wraps it in one of its own.
+  let signedOut: Error | undefined;
+  for (let x = e, depth = 0; x && depth < 5 && !signedOut; x = (x as { cause?: unknown }).cause, depth++) {
+    if (SIGNED_OUT.has((x as Error).name)) signedOut = x as Error;
   }
-  if (name === "ResourceNotFoundException") return [503, `The catalog table isn't there yet. Run: npm run setup  (${message})`];
-  if (/overloaded/i.test(message)) return [503, "Bedrock is busy (overloaded) and was still busy after a few tries. Try again in a few minutes."];
-  return [500, message];
+  // Or Bedrock's answer to a model call made with a login that has since run out.
+  if (!signedOut && (status === 401 || status === 403) && /security token/i.test(message)) signedOut = e as Error;
+  if (signedOut) {
+    if (local) return [503, `AWS sign-in needed. Run: aws sso login --profile ${process.env.AWS_PROFILE ?? "csub-admin"}  (${signedOut.message})`];
+  } else if (busy(e) || AWS_BUSY.has(name)) {
+    return [503, "It's busy right now, and was still busy after a few tries. Try again in a few minutes."];
+  } else if (local) {
+    if (name === "ResourceNotFoundException") return [503, `The catalog table isn't there yet. Run: npm run setup  (${message})`];
+    return [500, message];
+  }
+  const ref = randomUUID().slice(0, 8);
+  return [500, `Something went wrong on the server. Try again, and if it keeps happening, tell a builder this reference: ${ref}`, ref];
 }
 
 // One line per AI event in the terminal running `npm run dev`, so a long run can be followed there.
@@ -291,7 +322,9 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
         write({ ...e, version: saved.version });
       }
     } catch (err) {
-      write({ type: "error", message: explain(err)[1] });
+      const [, message, ref] = explain(err);
+      log(`  AI ${id}: failed${ref ? ` (reference ${ref})` : ""}: ${details(err)}`);
+      write({ type: "error", message });
     }
     clearInterval(keepalive);
     res.end();
@@ -347,8 +380,9 @@ export async function route(service: Service, req: IncomingMessage, res: ServerR
       log(`  AI step ${id}/${a}: ${Object.keys(out.draft).length} answers${Object.keys(files).length ? `, read ${Object.keys(files).length} files` : ""}; about $${out.cost.toFixed(3)}`);
       res.write(`${JSON.stringify({ type: "done", ...out })}\n`);
     } catch (e) {
-      log(`  AI step ${id}/${a}: ${(e as Error).message}`);
-      res.write(`${JSON.stringify({ type: "error", message: (e as Error).message })}\n`);
+      const [, message, ref] = explain(e);
+      log(`  AI step ${id}/${a}: failed${ref ? ` (reference ${ref})` : ""}: ${details(e)}`);
+      res.write(`${JSON.stringify({ type: "error", message })}\n`);
     }
     clearInterval(keepalive);
     res.end();

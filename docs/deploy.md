@@ -141,7 +141,9 @@ as v2". That one request goes through CloudFront, the Lambda, streaming, DynamoD
 costs a few cents. Delete the test process from the same arrow menu when you're done.
 
 **If the assistant errors instead:** it's almost always the Bedrock form from step 1. Submit it,
-give it a few minutes, and ask again.
+give it a few minutes, and ask again. The page won't say so itself: it says "Something went wrong
+on the server" with a reference, and what AWS actually said is in the log
+([Looking up an error](#looking-up-an-error)).
 
 **Then invite everyone else** from Settings (the gear at the top right), as builders or Processes
 only.
@@ -161,6 +163,19 @@ npx cdk deploy
 In a new terminal, do the login from step 2 first. An update takes a minute or two, and the
 processes, documents and sign-ins aren't touched. Every setting is explained in the README's
 [Configuration Reference](../README.md#configuration-reference).
+
+## Looking up an error
+
+When something unexpected fails, the page says "Something went wrong on the server" with an
+eight-character reference, and nothing more: AWS's own error messages can name the account and its
+roles. The details are in the server's log under that reference. In the CloudWatch console, open the
+log group whose name starts with `admin-assistant-ApiLogs` and search for the reference, or:
+
+```bash
+aws logs filter-log-events \
+  --log-group-name "$(aws logs describe-log-groups --log-group-name-prefix admin-assistant-ApiLogs --query 'logGroups[0].logGroupName' --output text)" \
+  --filter-pattern '"1a2b3c4d"' --query 'events[].message' --output text
+```
 
 ## Outputs
 

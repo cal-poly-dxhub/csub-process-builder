@@ -9,7 +9,7 @@
 
 import http from "node:http";
 import { GetParameterCommand, SSMClient } from "@aws-sdk/client-ssm";
-import { explain, route, send } from "./api.ts";
+import { details, explain, route, send } from "./api.ts";
 import { Unauthorized, whoFrom, type Who } from "./auth.ts";
 import { optionsFrom, start, type Service } from "./service.ts";
 
@@ -54,8 +54,10 @@ http
       const handled = await route(service, req, res, log, who);
       if (!handled) send(res, 404, { error: "Not found" });
     } catch (e) {
-      const [status, message] = explain(e);
-      if (status >= 500) log(`error: ${(e as Error).stack ?? e}`);
+      // The page gets plain words; the details, and the reference they give for anything
+      // unexpected, are here in the log.
+      const [status, message, ref] = explain(e);
+      if (status >= 500) log(`error${ref ? ` (reference ${ref})` : ""}: ${details(e)}`);
       if (!res.headersSent) send(res, status, { error: message });
       else res.end();
     }

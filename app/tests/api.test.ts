@@ -5,8 +5,10 @@ import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
 import path from "node:path";
+import { APIConnectionError, APIError } from "@anthropic-ai/sdk";
+import { ResourceNotFoundException } from "@aws-sdk/client-dynamodb";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
-import { route } from "../server/api.ts";
+import { explain, route } from "../server/api.ts";
 import { fakeVerifier, Unauthorized, whoFrom, type Who } from "../server/auth.ts";
 import { optionsFrom, start, type Service } from "../server/service.ts";
 
@@ -203,5 +205,70 @@ describe("AI steps in a run", () => {
     expect((await call("POST", "/api/processes/hospitality/steps/occasion", { inputs: {} })).status).toBe(404);
     who = STAFF;
     expect((await call("POST", "/api/processes/unpublished/steps/read_receipt", { inputs: {} })).status).toBe(403);
+  });
+});
+
+describe("explain: what the page is told when something fails", () => {
+  // Built the way the Anthropic SDK builds them from Bedrock's answers.
+  const bedrock = (status: number, message: string) => APIError.generate(status, { message }, undefined, new Headers());
+  const LOCAL = true;
+  const DEPLOYED = false;
+
+  test("Bedrock busy is busy, not a sign-in problem, locally and deployed", () => {
+    const busy = bedrock(429, "Too many tokens, please wait before trying again.");
+    for (const local of [LOCAL, DEPLOYED]) {
+      const [status, message, ref] = explain(busy, local);
+      expect(status).toBe(503);
+      expect(message).toContain("busy right now");
+      expect(message).not.toMatch(/sso|sign-in|profile/i);
+      expect(ref).toBeUndefined();
+    }
+  });
+
+  test("a model call that's too long is reported as itself, not as a sign-in", () => {
+    const long = bedrock(400, "prompt is too long: 250000 tokens > 200000 maximum");
+    expect(explain(long, LOCAL)).toEqual([500, "400 prompt is too long: 250000 tokens > 200000 maximum"]);
+    expect(explain(long, DEPLOYED)[1]).not.toMatch(/tokens|sso/i);
+  });
+
+  test("an AWS login that has run out: what to run, locally; deployed, plain words and a reference", () => {
+    const expired = [
+      Object.assign(new Error("The SSO session associated with this profile has expired or is otherwise invalid."), { name: "CredentialsProviderError" }),
+      Object.assign(new Error("The security token included in the request is expired"), { name: "ExpiredTokenException" }),
+      bedrock(403, "The security token included in the request is expired"),
+      // How the Bedrock SDK hands it over: its own error, with AWS's as the cause.
+      new APIConnectionError({
+        message: "Failed to resolve AWS credentials from the credential provider chain.",
+        cause: Object.assign(new Error("The SSO session token associated with profile=x was not found or is invalid."), { name: "CredentialsProviderError" }),
+      }),
+    ];
+    for (const e of expired) {
+      const [status, message] = explain(e, LOCAL);
+      expect(status).toBe(503);
+      expect(message).toMatch(/^AWS sign-in needed\. Run: aws sso login --profile \S+/);
+      const [deployedStatus, words, ref] = explain(e, DEPLOYED);
+      expect(deployedStatus).toBe(500);
+      expect(words).not.toMatch(/sso|profile|security token/i);
+      expect(ref).toMatch(/^[0-9a-f]{8}$/);
+      expect(words).toContain(ref);
+    }
+  });
+
+  test("anything else: AWS's own message locally; deployed, none of it, and a reference", () => {
+    const denied = Object.assign(new Error("User: arn:aws:sts::123456789012:assumed-role/Fn/x is not authorized to perform: dynamodb:Query"), { name: "AccessDeniedException" });
+    expect(explain(denied, LOCAL)).toEqual([500, denied.message]);
+    const [status, words, ref] = explain(denied, DEPLOYED);
+    expect(status).toBe(500);
+    expect(words).not.toMatch(/123456789012|assumed-role|dynamodb/);
+    expect(words).toContain(`reference: ${ref}`);
+    expect(explain(denied, DEPLOYED)[2]).not.toBe(ref); // one per failure
+
+    const noTable = new ResourceNotFoundException({ message: "Requested resource not found", $metadata: {} });
+    expect(explain(noTable, LOCAL)[1]).toMatch(/^The catalog table isn't there yet\. Run: npm run setup/);
+    expect(explain(noTable, DEPLOYED)[1]).toMatch(/^Something went wrong on the server/);
+  });
+
+  test("the app's own words pass through as they are", () => {
+    for (const local of [LOCAL, DEPLOYED]) expect(explain(new Unauthorized("Sign in first."), local)).toEqual([401, "Sign in first."]);
   });
 });
