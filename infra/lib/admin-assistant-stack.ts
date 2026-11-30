@@ -205,6 +205,10 @@ export class AdminAssistantStack extends Stack {
         emailStyle: cognito.VerificationEmailStyle.CODE,
       },
       featurePlan: cognito.FeaturePlan.ESSENTIALS,
+      // An email change waits until the new address is verified; until then the account keeps the
+      // old one. The email names the person in the app (who saved, who published), so it can't
+      // be switched to someone else's on the strength of an unverified change.
+      keepOriginal: { email: true },
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN, // sign-ins outlive the stack
     });
@@ -214,6 +218,11 @@ export class AdminAssistantStack extends Stack {
       authFlows: { userSrp: true }, // what amazon-cognito-identity-js speaks
       preventUserExistenceErrors: true,
       disableOAuth: true,
+      // What a signed-in person may change on their own account: their locale, and nothing else,
+      // their email above all (the server's AdminCreateUser sets it). Left unset, Cognito lets them
+      // write every standard attribute; an empty list isn't clearly "none", so one harmless
+      // attribute makes it definite. First sign-in's new password sends no attributes.
+      writeAttributes: new cognito.ClientAttributes().withStandardAttributes({ locale: true }),
     });
 
     // The ids the Lambda trusts, by name (see ADMIN_ASSISTANT_AUTH_PARAMETER above).

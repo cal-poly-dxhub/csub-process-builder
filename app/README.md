@@ -136,8 +136,11 @@ Opening a process is one query. The `processes` index holds only the `process` r
 is one query too. Versions never change: an edit is saved as a new one when the builder closes the
 box editor or moves on (main.ts, `flush`), and Restore saves an old one again as the newest. Publish
 marks a version as the one the Processes tab runs; `/api/published`
-lists those. Who saved or published is the signed-in person's email; locally, with no sign-in, it's
-`ADMIN_ASSISTANT_USER` (default "Local user").
+lists those. Who saved or published is the signed-in person's email, and only a verified one: people
+can't change their own (the app client can't write it, and a change waits for verification), and
+`auth.ts` refuses a token whose email isn't verified. Builder or not comes from the account's group,
+never the email, and the People screen changes it by the account's id. Locally, with no sign-in,
+it's `ADMIN_ASSISTANT_USER` (default "Local user").
 
 **The AI.** An editor of whichever process is open, and nothing else. It gets three things: the
 process's documents (PDFs and text, with each fillable PDF's field names), its JSON page, and the

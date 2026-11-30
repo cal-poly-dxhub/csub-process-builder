@@ -53,7 +53,7 @@ export function mountPeople(root: HTMLElement, home: () => void): { show(): Prom
                 class: "ppl-toggle",
                 onclick: async () => {
                   try {
-                    await api.setBuilder(p.email, !p.builder);
+                    await api.setBuilder(p.id, !p.builder);
                     await show();
                   } catch (err) {
                     note.className = "ppl-note err";
